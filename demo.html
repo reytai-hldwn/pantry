@@ -1765,8 +1765,15 @@ function groupSnackItems(items) {
 
 function supplyNameKey(item) { const aliases={'多力多滋雙倍起司口味':['多力多滋','超濃起司'],'多力多滋香菜口味':['多力多滋','香菜'],'樂事海苔口味':['樂事','海苔'],'華元蚵仔煎':['華元洋芋片','蚵仔煎'],'華元辣蚵仔煎':['華元洋芋片','辣蚵仔煎']},alias=Object.hasOwn(aliases,item.name.trim().normalize('NFKC').toLowerCase())?aliases[item.name.trim().normalize('NFKC').toLowerCase()]:null;if(!item.flavor&&alias)item={name:alias[0],flavor:alias[1]};return `${item.name.trim().normalize('NFKC').toLowerCase()}\u0000${(item.flavor||'').trim().normalize('NFKC').toLowerCase()}`; }
 
-const excludedSnackHistory = new Set(['烤馬鈴薯風味', '柚子胡椒風味'].map(flavor => supplyNameKey({ name: '卡迪那95℃薯條', flavor })));
+const cadinaFriesName = '卡迪那95℃薯條';
+const excludedSnackHistory = new Set(['烤馬鈴薯風味', '柚子胡椒風味'].map(flavor => supplyNameKey({ name: cadinaFriesName, flavor })));
 const isExcludedSnackHistory = item => excludedSnackHistory.has(supplyNameKey(item));
+
+// The purchaser confirmed these flavors even though older arrivals were unrecorded.
+const confirmedSnackHistory = new Set([
+  '經典原味', '經典海苔風味', '北海道起司風味', '松露風味', '奶油玉米風味',
+  '蒜香胡椒風味', '雙濃起司風味', '香菜刈包風味', '川香椒麻風味', '甜心地瓜',
+].map(flavor => supplyNameKey({ name: cadinaFriesName, flavor })));
 
 function groupRestockItems(marked, supplies = [], events = []) {
   const snackGroups = groupSnackItems(marked.filter(item => item.kind === 'snack'))
@@ -1775,7 +1782,8 @@ function groupRestockItems(marked, supplies = [], events = []) {
   const observed = new Set(events.filter(event => event.accepted !== false && event.quantity > 0 &&
     (event.type === 'restock' || event.type === 'count')).map(event => event.supplyId));
   const purchased = groupSnackItems([...supplies, ...marked].filter(item => item.kind === 'snack' &&
-    byName.has(snackProductKey(item.name)) && !isExcludedSnackHistory(item) && (item.stock > 0 || observed.has(item.id))));
+    byName.has(snackProductKey(item.name)) && !isExcludedSnackHistory(item) &&
+    (item.stock > 0 || observed.has(item.id) || confirmedSnackHistory.has(supplyNameKey(item)))));
   const purchaseByName = new Map(purchased.map(group => [group.key, group.items]));
   const flavors = items => [...new Map(items.filter(item => item.flavor?.trim())
     .map(item => [snackProductKey(item.flavor), item.flavor.trim()])).values()];

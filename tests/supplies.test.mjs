@@ -9,25 +9,27 @@ const plain=value=>JSON.parse(JSON.stringify(value));
 const storage=()=>{const values=new Map();return{getItem:key=>values.get(key)||null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)};};
 const endpoint='https://script.google.com/macros/s/SUPPLY_TEST/exec';
 
-test('restock groups flavors by snack name and distinguishes recorded purchases from zero-only counts', () => {
+test('restock groups flavors by snack name and includes confirmed and recorded purchases', () => {
   const snack = (id, flavor, name = '卡迪那95℃薯條') => ({ kind:'snack', id, name, flavor, stock:0 });
   const seaweed = snack('seaweed', '經典海苔風味');
   const cheese = snack('cheese', '北海道起司風味', '卡迪那９５℃薯條');
   const excluded = snack('excluded', '烤馬鈴薯風味');
-  const truffle = snack('truffle', '松露風味');
+  const firstPurchase = snack('arrival', '測試已入庫口味');
+  const uncheckedHistory = snack('unknown', '測試新口味');
   const soup = { kind:'noodle', id:'soup', name:'拉麵道豚骨拉麵', stock:0 };
-  const marked = [seaweed, soup, excluded, cheese];
+  const marked = [seaweed, soup, excluded, cheese, uncheckedHistory];
   const events = [
     { supplyId:'cheese', type:'count', quantity:0 },
-    { supplyId:'seaweed', type:'count', quantity:4, accepted:false },
-    { supplyId:'truffle', type:'restock', quantity:10 },
+    { supplyId:'unknown', type:'count', quantity:0 },
+    { supplyId:'unknown', type:'count', quantity:4, accepted:false },
+    { supplyId:'arrival', type:'restock', quantity:10 },
     { supplyId:'excluded', type:'count', quantity:1 },
   ];
-  const [group, standalone] = groupRestockItems(marked, [truffle, excluded], events);
+  const [group, standalone] = groupRestockItems(marked, [firstPurchase, excluded], events);
   assert.equal(group.item, seaweed);
-  assert.deepEqual(group.markedFlavors, ['經典海苔風味', '北海道起司風味']);
-  assert.deepEqual(group.purchasedFlavors, ['松露風味']);
-  assert.deepEqual(group.photoCandidates.map(item => item.id), ['seaweed', 'cheese', 'truffle']);
+  assert.deepEqual(group.markedFlavors, ['經典海苔風味', '北海道起司風味', '測試新口味']);
+  assert.deepEqual(group.purchasedFlavors, ['測試已入庫口味', '經典海苔風味', '北海道起司風味']);
+  assert.deepEqual(group.photoCandidates.map(item => item.id), ['seaweed', 'cheese', 'unknown', 'arrival']);
   assert.deepEqual(standalone, { item:soup });
   assert.deepEqual(groupRestockItems([seaweed]), [{ item:seaweed }]);
 });
