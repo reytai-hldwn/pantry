@@ -11,7 +11,7 @@ import { renderDrinkInformation } from './drink-information.js';
 import { findProductPhoto } from './product-photos.js';
 import { initialSupplies, groupSnackItems, SUPPLY_KINDS, SNACK_CATEGORIES, SNACK_UNITS, supplyUnits, supplyNeedsExpiry, supplyBatches, supplyHasUntrackedExpiry, supplyExpiryStatus, supplyToday, validSupplyExpiry } from './supplies.js';
 import { inventoryActivity, inventoryTotals, snackFlavorStatistics, recentArrivalEvents } from './inventory-activity.js';
-import { supplyLabel, snackPackHint, matchesSupplyInventoryFilter } from './supplies.js';
+import { groupRestockItems, snackPackHint, snackProductKey, supplyLabel, matchesSupplyInventoryFilter } from './supplies.js';
 import { RESTOCK_MODES, hasRecordedStock, isLowStockItem, isOutOfStockItem, inventoryLowThreshold, matchesInventoryStockFilter, sortInventoryItems, restockPreferenceMode } from './restock-preferences.js';
 import { groupEmptyStock } from './empty-stock.js';
 import { CONSUMPTION_KINDS, STOCK_RANKING_DAYS, buildConsumptionRecords, consumptionPeriod, selectConsumption, stockPopularity } from './consumption.js';
@@ -74,6 +74,10 @@ let fridgePopularityReadAt = -Infinity;
 let popularityLoading = false;
 let popularityError = false;
 let adminZeroItems = [];
+const adminRestockKinds = ['drink', 'snack', 'frozen', 'noodle', 'toner'];
+let adminRestockKind = 'all';
+let adminRestockSummary;
+let adminRestockRows = [];
 const rankingState = {kind:'drink',days:STOCK_RANKING_DAYS,unit:'',category:'',query:'',archived:true,combineSnackUnits:true};
 let rankingCache = null;
 const gachaStorageKey=`holdwin-gacha-v1:${location.pathname.replace(/index\.html$/,'')}`;
@@ -386,7 +390,7 @@ function supplyCountTable(items) {
 
 const restockGroupItems = (name, archived) => supplyItems().filter(item =>
   item.kind === 'snack' && (item.active === false) === archived &&
-  item.name.trim().normalize('NFKC').toLowerCase() === name);
+  snackProductKey(item.name) === name);
 const canToggleSnackGroup = items => store.supportsNamedRestock && store.supportsManualRestock && store.supportsSnackRestockFlags &&
   items.every(item => item.active !== false || item.autoArchived || store.supportsArchivedRestock);
 
@@ -864,7 +868,7 @@ function purchasedWishArt(wish) {
   return `<div class="purchased-wish-art"${['snack', 'noodle'].includes(kind) ? ' data-purchased-snack-art' : ''}>${fallback}${photo}</div>`;
 }
 
-function hydratePurchasedWishArt(container, wish, outlineId) {
+function hydratePurchasedWishArt(container, wish, outlineId, photoCandidates) {
   const art = container.querySelector('.purchased-wish-art');
   if (!art) return;
   const img = art.querySelector('img');
@@ -874,7 +878,7 @@ function hydratePurchasedWishArt(container, wish, outlineId) {
     if (img.complete && !img.naturalWidth) removeBrokenImage();
   }
   if (art.hasAttribute('data-purchased-snack-art')) loadSnackDrawerModule().then(({ renderPurchasedSnackArt }) => {
-    if (art.isConnected) art.insertAdjacentHTML('beforeend', renderPurchasedSnackArt(wish, outlineId));
+    if (art.isConnected) art.insertAdjacentHTML('beforeend', renderPurchasedSnackArt(wish, outlineId, photoCandidates));
   }).catch(() => {});
 }
 
@@ -1084,12 +1088,54 @@ function updateAdminDisclosure(id,count,content) {
 }
 
 function adminStockList(items, { showArt = false } = {}) {
-  const rows = items.map(item => {
-    const label = `<span><small>${item.kind === 'drink' ? '飲料' : SUPPLY_KINDS[item.kind]}</small><strong>${h(supplyLabel(item))}</strong>${item.mode !== 'normal' ? `<small>${h(RESTOCK_MODES[item.mode])}</small>` : ''}</span>`;
+  const rows = items.map(({ item, purchasedFlavors, markedFlavors, photoCandidates }) => {
+    const grouped = Boolean(photoCandidates);
+    let note = '';
+    if (grouped) {
+      const hasPurchases = purchasedFlavors.length > 0;
+      const flavors = hasPurchases ? purchasedFlavors : markedFlavors;
+      if (flavors.length) note = `<small class="admin-restock-flavors">${hasPurchases ? '買過的口味' : '已勾選口味'} · ${h(flavors.join('、'))}</small>`;
+    } else if (item.mode !== 'normal') {
+      note = `<small>${h(RESTOCK_MODES[item.mode])}</small>`;
+    }
+    const label = `<span><small>${item.kind === 'drink' ? '飲料' : SUPPLY_KINDS[item.kind]}</small><strong>${h(grouped ? item.name : supplyLabel(item))}</strong>${note}</span>`;
     const product = showArt ? `<div class="admin-restock-product">${purchasedWishArt({ purchasedProduct: item })}${label}</div>` : label;
-    return `<li class="${item.mode === 'consider' ? 'needs-restock' : 'is-paused'}"${item.kind === 'snack' && item.mode === 'consider' ? ` data-manual-snack-id="${h(item.id)}"` : ''}>${product}<b>${item.stock ?? '尚未確認'}<small>${h(item.unit)}</small></b></li>`;
+    const balance = grouped ? '' : `<b>${item.stock ?? '尚未確認'}<small>${h(item.unit)}</small></b>`;
+    return `<li class="${item.mode === 'consider' ? 'needs-restock' : 'is-paused'}"${item.kind === 'snack' && item.mode === 'consider' ? ` data-manual-snack-id="${h(item.id)}"` : ''}>${product}${balance}</li>`;
   }).join('');
   return `<ul class="admin-low-list">${rows}</ul>`;
+}
+
+function renderAdminRestockList() {
+  const panel = $('#admin-restock');
+  if (!panel) return;
+  const content = panel.querySelector('[data-admin-summary-content]');
+  if (!content.querySelector('#admin-restock-kind')) {
+    content.innerHTML = `<label class="admin-restock-filter">品類
+      <select id="admin-restock-kind" aria-controls="admin-restock-results">
+        <option value="all">全部</option>${adminRestockKinds.map(kind => `<option value="${kind}">${kind === 'drink' ? '飲料' : SUPPLY_KINDS[kind]}</option>`).join('')}
+      </select></label><div id="admin-restock-results"></div>`;
+  }
+  const filter = content.querySelector('#admin-restock-kind');
+  if (filter.value !== adminRestockKind) filter.value = adminRestockKind;
+  const rows = adminRestockKind === 'all' ? adminRestockRows : adminRestockRows.filter(row => row.item.kind === adminRestockKind);
+  panel.querySelector('[data-admin-summary-count]').textContent = `${rows.length} 項`;
+  const results = content.querySelector('#admin-restock-results');
+  results.innerHTML = rows.length ? adminStockList(rows, { showArt: true })
+    : `<p class="subtle">${adminRestockKind === 'all' ? '目前沒有勾選需要補貨的品項。' : '這個品類目前沒有勾選需要補貨的品項。'}</p>`;
+  results.querySelectorAll('.admin-low-list li').forEach((element, index) => {
+    const { item, photoCandidates } = rows[index];
+    hydratePurchasedWishArt(element, { purchasedProduct: item }, `restock-outline-${index}`, photoCandidates);
+  });
+}
+
+function paintAdminRestock(summary, warehouse) {
+  adminRestockSummary = summary;
+  const marked = summary.restockItems || summary.manualSnackItems || [];
+  const onHand = summary.inventoryTotals?.find(group => group.kind === 'snack')?.items || [];
+  const supplies = warehouse?.supplies || onHand.map(item => ({ ...item, kind: 'snack' }));
+  adminRestockRows = groupRestockItems(marked, supplies, warehouse?.supplyEvents);
+  renderAdminRestockList();
 }
 
 function adminEmptyStockList(items) {
@@ -1118,13 +1164,9 @@ async function loadAdminSummary({force=false}={}){
   function paint(summary,updating=false){
     if(view!=='admin')return;
     const status=$('#admin-data-status');if(status)status.textContent=(summary.snapshotAt?'資料讀取：'+formatDate(summary.snapshotAt,true):'')+(updating?' · 更新中…':'');
-    const restockItems=summary.restockItems||summary.manualSnackItems||[];
     const lowItems=summary.lowItems.filter(item=>!['snack','frozen','noodle'].includes(item.kind)||item.mode==='consider');
-    updateAdminDisclosure('admin-restock',`${restockItems.length} 種`,restockItems.length?adminStockList(restockItems, { showArt: true }):'<p class="subtle">目前沒有勾選需要補貨的品項。</p>');
-    document.querySelectorAll('#admin-restock .admin-low-list li').forEach((row, index) => {
-      hydratePurchasedWishArt(row, { purchasedProduct: restockItems[index] }, `restock-outline-${index}`);
-    });
-    updateAdminDisclosure('admin-low-stock',`${lowItems.length} 種`,lowItems.length?adminStockList(lowItems):'<p class="subtle">目前沒有庫存量少的品項。</p>');
+    paintAdminRestock(summary, store.mode === 'google' ? store.freshWarehouseSnapshot()?.result : store);
+    updateAdminDisclosure('admin-low-stock',`${lowItems.length} 種`,lowItems.length?adminStockList(lowItems.map(item => ({ item }))):'<p class="subtle">目前沒有庫存量少的品項。</p>');
     adminZeroItems=[];
     renderAdminActivity(summary);
   }
@@ -1134,8 +1176,16 @@ async function loadAdminSummary({force=false}={}){
     const modes=item=>({...item,mode:preferenceMode(item.kind,item.id),zeroStockPending:(store.restockPreferences||[]).some(entry=>entry.kind===item.kind&&entry.itemId===item.id&&entry.zeroStockPending===true)});
     const summary=store.mode==='google'?await store.readAdminSummary({force}):{activityVersion:1,inventoryTotalsVersion:1,inventoryTotals:inventoryTotals(items),...inventoryActivity(store.data.drinks,supplyItems(),store.data.events,store.supplyEvents||[]),restockItems:sortedStock(items.filter(item=>needsRestock(item,item.kind))).map(modes),lowItems:sortedStock(items.filter(item=>item.active!==false&&matchesInventoryStockFilter(item,'low',store.restockPreferences||[]))).map(modes),outOfStockItems:items.filter(item=>(item.active!==false||['snack','frozen','noodle'].includes(item.kind))&&isOutOfStockItem(item)).map(modes)};
     paint(summary);
-    // Only administration visits warm inventory, and only in this tab's memory.
-    if(store.mode==='google')setTimeout(()=>{if(view==='admin'&&!busy&&!document.hidden)store.prefetchWarehouse().catch(()=>{});},200);
+    // Use the same private warehouse prefetch to add flavors with verified history.
+    const panel = $('#admin-restock');
+    if (store.mode === 'google') setTimeout(async () => {
+      if (view !== 'admin' || !panel?.isConnected || busy || document.hidden) return;
+      await store.prefetchWarehouse().catch(() => {});
+      const warehouse = store.freshWarehouseSnapshot()?.result;
+      if (warehouse && view === 'admin' && panel.isConnected && adminRestockSummary === summary) {
+        paintAdminRestock(summary, warehouse);
+      }
+    }, 200);
   }catch(error){if(view==='admin'){
     if(store.adminSummary){const status=$('#admin-data-status');if(status)status.textContent='暫時無法更新，顯示上次讀取的資料。';}
     else {const status=$('#admin-data-status');if(status)status.textContent='暫時無法讀取最新資料，請重新讀取。';for(const id of ['admin-restock','admin-low-stock'])updateAdminDisclosure(id,'讀取失敗',`<p class="subtle">${h(error.message)}</p>${button('重新讀取摘要','retry-admin-summary','type="button"','button-small button-outline')}`);}
@@ -1143,7 +1193,7 @@ async function loadAdminSummary({force=false}={}){
   finally{adminSummaryLoading=false;}
 }
 function renderAdmin(){
-  main.innerHTML=heading('PANTRY MANAGEMENT','今天的補給紀錄','先看看最近到貨與各類盤點。入庫、盤點及庫存管理可由功能列進入。')+`<p id="admin-data-status" class="subtle" role="status">正在讀取最新資料…</p>${adminDisclosure('admin-restock','準備補貨','已勾選需要補貨的飲料、零食、冰品、泡麵、咖啡豆與碳粉')}${adminDisclosure('admin-low-stock','庫存量少','飲料 10包/瓶/罐以下 · 零食、冰品與泡麵評估餘量少且已勾補貨 · 碳粉無剩餘庫存時，會列在這裡')}<div id="admin-activity" class="admin-activity"><p class="subtle">正在整理近期紀錄…</p></div>`;
+  main.innerHTML=heading('PANTRY MANAGEMENT','今天的補給紀錄','先看看最近到貨與各類盤點。入庫、盤點及庫存管理可由功能列進入。')+`<p id="admin-data-status" class="subtle" role="status">正在讀取最新資料…</p>${adminDisclosure('admin-restock','準備補貨','依品類查看已勾選的品項')}${adminDisclosure('admin-low-stock','庫存量少','飲料 10包/瓶/罐以下 · 零食、冰品與泡麵評估餘量少且已勾補貨 · 碳粉無剩餘庫存時，會列在這裡')}<div id="admin-activity" class="admin-activity"><p class="subtle">正在整理近期紀錄…</p></div>`;
   loadAdminSummary();
 }
 
@@ -2060,6 +2110,14 @@ document.addEventListener('input', (event) => {
   if (supplyForm) updateSupplyArrivalSummary(supplyForm);
 });
 document.addEventListener('change', (event) => {
+  if (view === 'admin' && event.target.id === 'admin-restock-kind') {
+    const requested = event.target.value;
+    if (requested === 'all' || adminRestockKinds.includes(requested)) {
+      adminRestockKind = requested;
+      renderAdminRestockList();
+    }
+    return;
+  }
   const purchase = event.target.closest('[data-wish-purchase]');
   if (purchase) {
     const purchased = purchase.checked;

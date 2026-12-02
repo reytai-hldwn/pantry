@@ -87,11 +87,12 @@ export function initialSupplies() {
 }
 
 export const supplyLabel = item => item.flavor ? `${item.name}｜${item.flavor}` : item.name;
+export const snackProductKey = name => name.trim().normalize('NFKC').toLowerCase();
 /** Group presentation only; every flavor retains its original product ID and balance. */
 export function groupSnackItems(items) {
   const groups=new Map();
   for(const item of items){
-    const key=item.name.trim().normalize('NFKC').toLowerCase();
+    const key=snackProductKey(item.name);
     if(!groups.has(key))groups.set(key,{key,name:item.name,items:[]});
     groups.get(key).items.push(item);
   }
@@ -99,6 +100,38 @@ export function groupSnackItems(items) {
 }
 
 export function supplyNameKey(item) { const aliases={'多力多滋雙倍起司口味':['多力多滋','超濃起司'],'多力多滋香菜口味':['多力多滋','香菜'],'樂事海苔口味':['樂事','海苔'],'華元蚵仔煎':['華元洋芋片','蚵仔煎'],'華元辣蚵仔煎':['華元洋芋片','辣蚵仔煎']},alias=Object.hasOwn(aliases,item.name.trim().normalize('NFKC').toLowerCase())?aliases[item.name.trim().normalize('NFKC').toLowerCase()]:null;if(!item.flavor&&alias)item={name:alias[0],flavor:alias[1]};return `${item.name.trim().normalize('NFKC').toLowerCase()}\u0000${(item.flavor||'').trim().normalize('NFKC').toLowerCase()}`; }
+
+const excludedSnackHistory = new Set(['烤馬鈴薯風味', '柚子胡椒風味'].map(flavor => supplyNameKey({ name: '卡迪那95℃薯條', flavor })));
+export const isExcludedSnackHistory = item => excludedSnackHistory.has(supplyNameKey(item));
+
+export function groupRestockItems(marked, supplies = [], events = []) {
+  const snackGroups = groupSnackItems(marked.filter(item => item.kind === 'snack'))
+    .filter(group => group.items.length > 1 && group.items.some(item => item.flavor));
+  const byName = new Map(snackGroups.map(group => [group.key, group.items]));
+  const observed = new Set(events.filter(event => event.accepted !== false && event.quantity > 0 &&
+    (event.type === 'restock' || event.type === 'count')).map(event => event.supplyId));
+  const purchased = groupSnackItems([...supplies, ...marked].filter(item => item.kind === 'snack' &&
+    byName.has(snackProductKey(item.name)) && !isExcludedSnackHistory(item) && (item.stock > 0 || observed.has(item.id))));
+  const purchaseByName = new Map(purchased.map(group => [group.key, group.items]));
+  const flavors = items => [...new Map(items.filter(item => item.flavor?.trim())
+    .map(item => [snackProductKey(item.flavor), item.flavor.trim()])).values()];
+
+  return marked.flatMap(item => {
+    const key = snackProductKey(item.name);
+    const group = item.kind === 'snack' ? byName.get(key) : null;
+    if (!group) return [{ item }];
+    if (group[0] !== item) return [];
+    const purchasedItems = purchaseByName.get(key) || [];
+    const listed = group.filter(entry => !isExcludedSnackHistory(entry));
+    const photoCandidates = [...new Map([...listed, ...purchasedItems].map(entry => [entry.id, entry])).values()];
+    return [{
+      item,
+      purchasedFlavors: flavors(purchasedItems),
+      markedFlavors: flavors(listed),
+      photoCandidates,
+    }];
+  });
+}
 
 /** Upgrade local previews once without changing any observed stock/history. */
 export function prepareSupplyCatalog(data) {

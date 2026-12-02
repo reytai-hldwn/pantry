@@ -1,7 +1,7 @@
 import { escapeHtml as h } from './domain.js';
 import { renderFoodNutrition } from './food-nutrition.js';
 import { stockPopularity } from './consumption.js';
-import { SNACK_CATEGORIES, supplyNameKey } from './supplies.js';
+import { isExcludedSnackHistory, SNACK_CATEGORIES, supplyNameKey } from './supplies.js';
 import { SNACK_DRAWER_PRODUCTS } from './snack-drawer-catalog.js';
 import { renderFridgePopularity, renderPantryCategoryBar, selectPantryCategory, renderPantryShelfSkeleton, bindPantryShelfBounce } from './fridge.js';
 import { archivedFoodWishId } from './wish-support.js';
@@ -11,7 +11,6 @@ export const SNACK_DRAWER_CONTENTS = './assets/snacks/tea-room-drawer-contents.w
 
 const drawerCategories = [...SNACK_CATEGORIES, '泡麵'];
 const normalizeSnackSearch = text => text.normalize('NFKC').toLocaleLowerCase('zh-TW');
-const excludedSnackHistory = new Set(['烤馬鈴薯風味', '柚子胡椒風味'].map(flavor => supplyNameKey({ name: '卡迪那95℃薯條', flavor })));
 
 function snackProductPhoto(photo, id) {
   const clip = photo.silhouette ? `<svg class="snack-photo-clip" width="0" height="0" aria-hidden="true"><defs>
@@ -46,10 +45,15 @@ export function renderGachaSnackArt(snack) {
   return `<figure class="gacha-snack-illustration"><img src="${h(SNACK_DRAWER_CONTENTS)}" alt="" decoding="async"><figcaption>零食示意</figcaption></figure>`;
 }
 
-export function renderPurchasedSnackArt(wish, outlineId) {
+export function renderPurchasedSnackArt(wish, outlineId, photoCandidates) {
   if (wish.purchasedProduct) {
-    const product = findDrawerProduct(wish.purchasedProduct);
-    return product?.photos.length ? snackProductArt(product, outlineId) : '';
+    for (const item of photoCandidates || [wish.purchasedProduct]) {
+      const product = findDrawerProduct(item);
+      if (product?.photos.length) {
+        return snackProductArt(photoCandidates ? { ...product, photos: product.photos.slice(0, 1) } : product, outlineId);
+      }
+    }
+    return '';
   }
   const nameKey = value => normalizeSnackSearch(value).replace(/[\s|｜]/g, '');
   const name = nameKey(wish.name);
@@ -73,7 +77,7 @@ export function stockDrawerProducts(supplies, archived) {
   const recordedProducts = new Set();
   for (const item of supplies) {
     if (item.kind !== 'snack' && item.kind !== 'noodle') continue;
-    if (archived && item.kind === 'snack' && excludedSnackHistory.has(supplyNameKey(item))) continue;
+    if (archived && item.kind === 'snack' && isExcludedSnackHistory(item)) continue;
     const catalogProduct = findDrawerProduct(item);
     if (catalogProduct?.historical) recordedProducts.add(catalogProduct.key);
     if ((item.active === false) !== archived) continue;
