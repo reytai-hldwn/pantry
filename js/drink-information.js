@@ -67,6 +67,7 @@ const NUTRIENT_ROWS = [
 ];
 
 const ADDITIONAL_NUTRIENT_ROWS = [
+  ['polyunsaturatedFatG', '多元不飽和脂肪', '公克'], ['monounsaturatedFatG', '單元不飽和脂肪', '公克'],
   ['calciumMg', '鈣', '毫克'], ['cholesterolMg', '膽固醇', '毫克'], ['dietaryFiberG', '膳食纖維', '公克'],
   ['betaGlucanG', 'β-聚葡萄糖', '公克'], ['lactoseG', '乳糖', '公克'], ['ironMg', '鐵', '毫克'],
   ['potassiumMg', '鉀', '毫克'], ['saltEquivalentG', '食鹽相當量', '公克'],

@@ -309,14 +309,14 @@ function batchRowMarkup(kind='snack') {
   const units=kind==='drink'?['包','瓶','罐']:supplyUnits(kind);
   const header = `<div class="batch-row-heading"><label class="field">分類<select data-batch-kind>${[['drink','飲料'],['snack','零食'],['frozen','冰品'],['noodle','泡麵'],['coffee','咖啡豆'],['toner','碳粉']].map(([value,label])=>`<option value="${value}"${kind===value?' selected':''}${(value==='frozen'&&!store.supportsFrozen)||(value==='coffee'&&!store.supportsCoffee)?' disabled':''}>${label}</option>`).join('')}</select></label>${button('移除此列','batch-remove','type="button"','button-small button-plain')}</div>`;
   if(kind==='coffee')return `${header}<label class="field">品牌<input data-batch-coffee-brand required maxlength="80"></label><div class="form-grid"><label class="field">每包重量（磅）<input data-batch-coffee-pounds required type="number" inputmode="decimal" min="0.5" max="9999" step="0.5" value="0.5"></label><label class="field">本次入庫包數<input data-batch-quantity required type="number" inputmode="numeric" min="1" max="9999" step="1"></label></div><p class="subtle">半磅約 227 公克；1 磅約 454 公克。入庫時間自動記錄。</p><input data-batch-note type="hidden">`;
-  return `${header}<label class="field">找品名／口味<input type="search" data-batch-search maxlength="80" placeholder="輸入關鍵字縮小選單"></label><label class="field">入庫品項<select data-batch-item required></select></label><fieldset class="batch-new" disabled hidden><legend>新增品項</legend><label class="field">品名<input data-batch-name required maxlength="80"></label>${kind==='snack'?`<label class="field">口味（選填）<input data-batch-flavor maxlength="80"></label><label class="field">零食分類<select data-batch-category required><option value="" selected disabled>選擇分類</option>${SNACK_CATEGORIES.map(category=>`<option>${h(category)}</option>`).join('')}</select></label>`:kind==='drink'?newDrinkCategoryField(true):''}<label class="field">單位<select data-batch-unit>${units.map(unit=>`<option>${unit}</option>`).join('')}</select></label></fieldset><p class="subtle" data-batch-pack-hint hidden></p><div class="form-grid"><label class="field"><span data-batch-quantity-label>本次入庫數量</span><input data-batch-quantity required type="number" inputmode="numeric" min="1" max="999999" step="1"></label>${kind==='noodle'?`<label class="field">保存期限（必填）<input data-batch-expiry type="date" required min="${supplyToday()}"></label>`:''}</div><label class="field">備註（選填）<input data-batch-note maxlength="500"></label>`;
+  return `${header}${kind==='toner'?'':newArrivalShortcut(kind, 'batch-new-item')}<label class="field">找品名／口味<input type="search" data-batch-search maxlength="80" placeholder="輸入關鍵字縮小選單"></label><label class="field">入庫品項<select data-batch-item required></select></label><fieldset class="batch-new" disabled hidden><legend>新增品項</legend><label class="field">品名<input data-batch-name required maxlength="80"></label>${kind==='snack'?`<label class="field">口味（選填）<input data-batch-flavor maxlength="80"></label><label class="field">零食分類<select data-batch-category required><option value="" selected disabled>選擇分類</option>${SNACK_CATEGORIES.map(category=>`<option>${h(category)}</option>`).join('')}</select></label>`:kind==='drink'?newDrinkCategoryField(true):''}<label class="field">單位<select data-batch-unit>${units.map(unit=>`<option>${unit}</option>`).join('')}</select></label></fieldset><p class="subtle" data-batch-pack-hint hidden></p><div class="form-grid"><label class="field"><span data-batch-quantity-label>本次入庫數量</span><input data-batch-quantity required type="number" inputmode="numeric" min="1" max="999999" step="1"></label>${kind==='noodle'?`<label class="field">保存期限（必填）<input data-batch-expiry type="date" required min="${supplyToday()}"></label>`:''}</div><label class="field">備註（選填）<input data-batch-note maxlength="500"></label>`;
 }
 function updateBatchPicker(row){
   if(row.querySelector('[data-batch-kind]').value==='coffee')return;
   const kind=row.querySelector('[data-batch-kind]').value,select=row.querySelector('[data-batch-item]'),selected=select.value,query=row.querySelector('[data-batch-search]').value.trim().toLocaleLowerCase();
   const items=arrivalItems(kind);
   const matches=items.filter(item=>item.id===selected||!query||supplyLabel(item).toLocaleLowerCase().includes(query));
-  select.innerHTML=`<option value="" disabled${selected?'':' selected'}>選擇入庫品項</option>${matches.map(item=>arrivalOptionHtml(item,selected)).join('')}${kind==='toner'?'':`<option value="${NEW_ARRIVAL_VALUE}"${selected===NEW_ARRIVAL_VALUE?' selected':''}>其他／新品</option>`}`;
+  select.innerHTML=`<option value="" disabled${selected?'':' selected'}>選擇入庫品項</option>${kind==='toner'?'':`<option value="${NEW_ARRIVAL_VALUE}"${selected===NEW_ARRIVAL_VALUE?' selected':''}>＋ 新增品項</option>`}${matches.map(item=>arrivalOptionHtml(item,selected)).join('')}`;
   const fields=row.querySelector('.batch-new'),isNew=select.value===NEW_ARRIVAL_VALUE;fields.disabled=!isNew;fields.hidden=!isNew;
   updateBatchQuantityLabel(row);
   const hint=row.querySelector('[data-batch-pack-hint]');hint.textContent=snackPackHint(items.find(item=>item.id===select.value));hint.hidden=!hint.textContent;
@@ -514,9 +514,18 @@ function canSupplyArrive(kind) {
   return store.supportsSupplies && (kind!=='snack'||store.supportsSnackNoExpiry) && (kind!=='frozen'||store.supportsFrozen) && (!supplyNeedsExpiry(kind)||store.supportsSupplyExpiry);
 }
 
+function canAddArrivalItem(kind) {
+  return store.supportsNewArrivals && (kind === 'drink' || canSupplyArrive(kind));
+}
+
+function newArrivalShortcut(kind, action = 'arrival-new-item') {
+  const label = kind === 'drink' ? '飲料' : SUPPLY_KINDS[kind];
+  return `<div class="arrival-new-shortcut">${button(`＋ 新增${label}`, action, `type="button"${canAddArrivalItem(kind) ? '' : ' disabled'}`, 'button-small button-outline')}</div>`;
+}
+
 function newArrivalOption(kind='drink') {
-  const enabled=store.supportsNewArrivals&&(kind!=='snack'||store.supportsSnackNoExpiry)&&(kind!=='frozen'||store.supportsFrozen);
-  return `<option value="${NEW_ARRIVAL_VALUE}"${enabled?'':' disabled'}>其他／新品${enabled?'':'（請先更新 Google 部署）'}</option>`;
+  const enabled = canAddArrivalItem(kind);
+  return `<option value="${NEW_ARRIVAL_VALUE}"${enabled?'':' disabled'}>＋ 新增品項${enabled?'':'（請先更新 Google 部署）'}</option>`;
 }
 
 function arrivalOptionLabel(item) {
@@ -534,7 +543,7 @@ function toggleNewArrivalFields(form, visible) {
 }
 
 function newArrivalUpgradeNotice() {
-  return store.supportsNewArrivals?'':'<p class="subtle new-arrival-upgrade">使用「其他／新品」前，請先<a href="https://github.com/reytai-hldwn/pantry/blob/main/docs/SUPPLIES-SETUP.md" target="_blank" rel="noopener noreferrer">更新 Apps Script 部署 ↗</a>。</p>';
+  return store.supportsNewArrivals?'':'<p class="subtle new-arrival-upgrade">使用「新增品項」前，請先<a href="https://github.com/reytai-hldwn/pantry/blob/main/docs/SUPPLIES-SETUP.md" target="_blank" rel="noopener noreferrer">更新 Apps Script 部署 ↗</a>。</p>';
 }
 
 function updateSupplyArrivalSummary(form = modal.open ? $('#supply-arrival-form') : $('#supply-restock-form')) {
@@ -772,9 +781,10 @@ function renderRestock() {
   const drinks = arrivalItems('drink');
   const arrivals = recentArrivalEvents(store.data.events);
   const options = drinks;
+  const firstExisting = options.find(item=>item.active!==false||store.supportsArchivedArrivals)?.id;
   main.innerHTML = heading('A LITTLE REFILL', '到貨了，記一筆就好', '飲料、零食、冰品、泡麵、咖啡豆與碳粉分頁登記，各自保留入庫紀錄。') + tabs +
     '<div class="info-box">只登記已實際收到的飲料。請先分清楚單位：收到 24 包，就在「單包數量」填 24；收到 1 整箱，才在「整箱數量」填 1。兩欄都填會加總；分批到貨就分次登記。</div>' +
-    ((drinks.length || store.supportsNewArrivals) ? `<div class="restock-layout"><section class="panel form-panel"><h2>飲料到貨入庫</h2>${newArrivalUpgradeNotice()}<form id="restock-form">${recorderField()}<label class="field">飲料品項<select name="drinkId" id="restock-drink">${options.map(drink=>arrivalOptionHtml(drink)).join('')}${newArrivalOption()}</select></label>${newArrivalFields('drink')}<div class="form-grid"><label class="field"><span id="loose-label">單包／瓶／罐數量</span><input name="loose" type="number" inputmode="numeric" min="0" max="999999" step="1" placeholder="例如：24"><small id="loose-hint">實際到貨數量，整箱另填</small></label><label class="field" data-arrival-cases><span id="cases-label">整箱數量（箱）</span><input name="cases" type="number" inputmode="numeric" min="0" max="9999" step="1" placeholder="例如：1"><small id="cases-hint">填箱數，不是包數</small></label></div><label class="field">備註（選填）<input name="note" maxlength="200" placeholder="例如：下午到貨、分批入庫"></label><div id="restock-summary" class="order-summary"></div><div class="form-actions"><button type="submit" class="button" id="restock-submit">確認到貨入庫</button></div><p class="subtle">儲存時會自動記錄本次入庫時間。</p></form></section><section><div class="section-heading"><h2>最近3天入庫紀錄</h2><a href="#history" class="text-link">完整紀錄 ↗</a></div><div class="panel" data-recent-arrivals><p class="subtle">最近72小時，共 ${arrivals.length} 筆</p>${arrivals.length ? arrivals.map((event) => {
+    ((drinks.length || store.supportsNewArrivals) ? `<div class="restock-layout"><section class="panel form-panel"><h2>飲料到貨入庫</h2>${newArrivalUpgradeNotice()}<form id="restock-form">${newArrivalShortcut('drink')}${recorderField()}<label class="field">飲料品項<select name="drinkId" id="restock-drink">${newArrivalOption()}${options.map(drink=>arrivalOptionHtml(drink,firstExisting)).join('')}</select></label>${newArrivalFields('drink')}<div class="form-grid"><label class="field"><span id="loose-label">單包／瓶／罐數量</span><input name="loose" type="number" inputmode="numeric" min="0" max="999999" step="1" placeholder="例如：24"><small id="loose-hint">實際到貨數量，整箱另填</small></label><label class="field" data-arrival-cases><span id="cases-label">整箱數量（箱）</span><input name="cases" type="number" inputmode="numeric" min="0" max="9999" step="1" placeholder="例如：1"><small id="cases-hint">填箱數，不是包數</small></label></div><label class="field">備註（選填）<input name="note" maxlength="200" placeholder="例如：下午到貨、分批入庫"></label><div id="restock-summary" class="order-summary"></div><div class="form-actions"><button type="submit" class="button" id="restock-submit">確認到貨入庫</button></div><p class="subtle">儲存時會自動記錄本次入庫時間。</p></form></section><section><div class="section-heading"><h2>最近3天入庫紀錄</h2><a href="#history" class="text-link">完整紀錄 ↗</a></div><div class="panel" data-recent-arrivals><p class="subtle">最近72小時，共 ${arrivals.length} 筆</p>${arrivals.length ? arrivals.map((event) => {
       const drink = eventItem(event);
       return `<article class="order-card"><div class="order-card-top"><div><h3>${h(drink?.name || '已封存品項')}</h3><span class="cell-note">${formatDate(event.createdAt, true)} · ${h(event.recorder || '未記錄登記人')}</span></div><span class="pill pill-ok">＋${event.quantity} ${h(event.unit || drink?.unit || '個')}</span></div>${event.note ? `<p>${h(event.note)}</p>` : ''}</article>`;
     }).join('') : empty('最近3天沒有入庫紀錄', '較早的入庫可到異動紀錄查看。')}</div></section></div>` : `<div class="panel">${empty('先把飲料加入清單', '每個品項設定好每箱數量後，就可以快速登記入庫。', button('＋ 新增品項', 'new-drink'))}</div>`);
@@ -782,7 +792,7 @@ function renderRestock() {
 }
 
 function snackPickerFields() {
-  return `<div class="snack-picker"><div class="snack-picker-filters"><label class="field">零食分類<select data-snack-category aria-label="篩選零食分類"><option value="">全部分類</option>${SNACK_CATEGORIES.map(category=>`<option value="${h(category)}">${h(category)}</option>`).join('')}</select></label><label class="field">搜尋商品<input type="search" data-snack-query maxlength="80" autocomplete="off" placeholder="輸入品牌、口味或品名" aria-label="搜尋零食品項"></label></div><p class="subtle" data-snack-results role="status"></p><button type="button" class="button button-small button-outline" data-action="snack-new"${store.supportsSnackNoExpiry&&store.supportsNewArrivals?'':' disabled'}>＋ 找不到商品？新增零食</button></div>`;
+  return `<div class="snack-picker"><div class="snack-picker-filters"><label class="field">零食分類<select data-snack-category aria-label="篩選零食分類"><option value="">全部分類</option>${SNACK_CATEGORIES.map(category=>`<option value="${h(category)}">${h(category)}</option>`).join('')}</select></label><label class="field">搜尋商品<input type="search" data-snack-query maxlength="80" autocomplete="off" placeholder="輸入品牌、口味或品名" aria-label="搜尋零食品項"></label></div><p class="subtle" data-snack-results role="status"></p></div>`;
 }
 
 function snackSearchKey(value) { return value.normalize('NFKC').toLocaleLowerCase().replace(/\s+/g,''); }
@@ -792,7 +802,7 @@ function updateSnackPicker(form, initial=false) {
   const category=form.querySelector('[data-snack-category]').value,query=snackSearchKey(form.querySelector('[data-snack-query]').value),select=form.elements.supplyId,previous=select.value;
   const items=arrivalItems('snack').filter(item=>(!category||item.category===category)&&(!query||snackSearchKey(supplyLabel(item)).includes(query)));
   const selected=previous===NEW_ARRIVAL_VALUE||items.some(item=>item.id===previous&&(item.active!==false||store.supportsArchivedArrivals))?previous:initial?items.find(item=>item.active!==false||store.supportsArchivedArrivals)?.id||'':'';
-  select.innerHTML=`<option value="" disabled${selected?'':' selected'}>${items.length?'請選擇符合的品項':'沒有符合的品項'}</option>${items.map(item=>arrivalOptionHtml(item)).join('')}${newArrivalOption('snack')}`;
+  select.innerHTML=`<option value="" disabled${selected?'':' selected'}>${items.length?'請選擇符合的品項':'沒有符合的品項'}</option>${newArrivalOption('snack')}${items.map(item=>arrivalOptionHtml(item)).join('')}`;
   select.value=selected;
   form.querySelector('[data-snack-results]').textContent=items.length?`找到 ${items.length} 個品項，依庫存由少到多排列；待盤點放最後。`:'沒有找到符合的商品，可以直接新增；送出前請確認完整品名與口味。';
   updateSnackSelection(form);updateSupplyArrivalSummary(form);
@@ -807,12 +817,13 @@ function updateSnackSelection(form) {
 function renderSupplyRestock(kind, tabs) {
   const label = SUPPLY_KINDS[kind];
   const items = arrivalItems(kind);
+  const firstExisting = items.find(item=>item.active!==false||store.supportsArchivedArrivals)?.id;
   const enabled = canSupplyArrive(kind);
   const food=supplyNeedsExpiry(kind),canCreate=food||kind==='snack'||kind==='frozen';
   const arrivals = recentArrivalEvents((store.supplyEvents||[]).filter(event=>supplyById(event.supplyId)?.kind===kind));
   main.innerHTML = heading('A LITTLE REFILL', '到貨了，記一筆就好', '飲料、零食、冰品、泡麵、咖啡豆與碳粉分頁登記，各自保留入庫紀錄。') + tabs + supplyUpgradeNotice(kind) +
-    `<div class="info-box">${kind==='frozen'?'依支、杯、盒等包裝單位登記，找不到商品可選「其他／新品」直接新增。':kind==='snack'?'先用分類和關鍵字找商品；找不到就新增。零食不必填保存期限，也不顯示效期提醒。':kind==='noodle'?'依品項以杯或碗登記，保存期限必填；不同期限請分次入庫。':'固定黑、黃、紅、藍四色，以盒登記。'}只記錄實際到貨數量，不做整箱換算。</div>` +
-    `<div class="restock-layout"><section class="panel form-panel"><h2>${label}到貨入庫</h2>${canCreate?newArrivalUpgradeNotice():''}${items.length||(['snack','frozen'].includes(kind)&&enabled)?`<form id="supply-restock-form" data-kind="${kind}"><fieldset class="arrival-fields" aria-label="${label}入庫資料"${enabled?'':' disabled'}>${kind==='snack'?snackPickerFields():''}<label class="field">${label}品項<select name="supplyId" id="restock-supply" required>${items.map(item=>arrivalOptionHtml(item)).join('')}${canCreate?newArrivalOption(kind):''}</select></label>${kind==='snack'?'<p class="snack-selected-info subtle" data-snack-selection></p>':''}${canCreate?newArrivalFields(kind):''}${supplyArrivalFields(items[0]||{kind,unit:supplyUnits(kind)[0]})}<div class="form-actions"><button type="submit" class="button">確認到貨入庫</button></div><p class="subtle">每次入庫保留登記人與時間${food?'，保存期限可在倉庫庫存查看':''}。</p></fieldset></form>`:empty('目前沒有可入庫的品項','請先確認庫存品項設定。')}</section><section aria-label="${label}最近入庫紀錄"><div class="section-heading"><h2>${label}最近3天入庫紀錄</h2><a href="#history" class="text-link">完整紀錄 ↗</a></div><div class="panel" data-recent-arrivals><p class="subtle">最近72小時，共 ${arrivals.length} 筆</p>${arrivals.length?arrivals.map(event=>{
+    `<div class="info-box">${kind==='frozen'?'依支、杯、盒等包裝單位登記，找不到商品可按「新增冰品」直接登記。':kind==='snack'?'先用分類和關鍵字找商品；找不到就新增。零食不必填保存期限，也不顯示效期提醒。':kind==='noodle'?'依品項以杯或碗登記，保存期限必填；不同期限請分次入庫。':'固定黑、黃、紅、藍四色，以盒登記。'}只記錄實際到貨數量，不做整箱換算。</div>` +
+    `<div class="restock-layout"><section class="panel form-panel"><h2>${label}到貨入庫</h2>${canCreate?newArrivalUpgradeNotice():''}${items.length||(canCreate&&canAddArrivalItem(kind))?`<form id="supply-restock-form" data-kind="${kind}"><fieldset class="arrival-fields" aria-label="${label}入庫資料"${enabled?'':' disabled'}>${canCreate?newArrivalShortcut(kind,kind==='snack'?'snack-new':undefined):''}${kind==='snack'?snackPickerFields():''}<label class="field">${label}品項<select name="supplyId" id="restock-supply" required>${canCreate?newArrivalOption(kind):''}${items.map(item=>arrivalOptionHtml(item,firstExisting)).join('')}</select></label>${kind==='snack'?'<p class="snack-selected-info subtle" data-snack-selection></p>':''}${canCreate?newArrivalFields(kind):''}${supplyArrivalFields(items[0]||{kind,unit:supplyUnits(kind)[0]})}<div class="form-actions"><button type="submit" class="button">確認到貨入庫</button></div><p class="subtle">每次入庫保留登記人與時間${food?'，保存期限可在倉庫庫存查看':''}。</p></fieldset></form>`:empty('目前沒有可入庫的品項','請先確認庫存品項設定。')}</section><section aria-label="${label}最近入庫紀錄"><div class="section-heading"><h2>${label}最近3天入庫紀錄</h2><a href="#history" class="text-link">完整紀錄 ↗</a></div><div class="panel" data-recent-arrivals><p class="subtle">最近72小時，共 ${arrivals.length} 筆</p>${arrivals.length?arrivals.map(event=>{
       const item=supplyById(event.supplyId);
       return `<article class="order-card"><div class="order-card-top"><div><h3>${h(supplyLabel(item))}</h3><span class="cell-note">${formatDate(event.createdAt,true)} · ${h(event.recorder)}</span></div><span class="pill pill-ok">＋${event.quantity} ${h(event.unit||item.unit)}</span></div>${food?`<p>保存期限：${h(event.expiresOn||'未登記')}</p>`:''}${event.note?`<p>${h(event.note)}</p>`:''}</article>`;
     }).join(''):empty('最近3天沒有入庫紀錄','較早的入庫可到異動紀錄查看。')}</div></section></div>`;
@@ -1818,7 +1829,7 @@ async function submitForm(form) {
   }
 }
 
-async function runAction(action, id) {
+async function runAction(action, id, trigger) {
   if(action==='gacha-draw'){if(view==='gacha')await startGacha();return;}
   if(action==='gacha-replay'){if(view==='gacha')await startGacha(true);return;}
   if(action==='gacha-retry'){if(view==='gacha')await loadGachaPair();return;}
@@ -1837,6 +1848,15 @@ async function runAction(action, id) {
   }
   if(action==='count-kind'){if(['drink','snack','frozen','noodle','toner'].includes(id)){if(dirty)throw new Error('請先儲存目前盤點，或重新整理後再切換分類。');countKind=id;renderCount();}return;}
   if(action==='batch-arrival'){openBatchArrival();return;}
+  if (action === 'batch-new-item' || action === 'arrival-new-item') {
+    const row = trigger.closest('.batch-row');
+    const form = trigger.closest('form');
+    const picker = row ? row.querySelector('[data-batch-item]') : form.elements.drinkId || form.elements.supplyId;
+    picker.value = NEW_ARRIVAL_VALUE;
+    picker.dispatchEvent(new Event('change', { bubbles: true }));
+    (row?.querySelector('[data-batch-name]') || form.elements.newName).focus();
+    return;
+  }
   if(action==='batch-add'){appendBatchRow($('#batch-arrival-form'),$('#batch-arrival-form .batch-row:last-child [data-batch-kind]')?.value||'snack');modalDirty=true;return;}
   if(action==='batch-remove'){const row=document.getElementById(id);if(row&&row.parentElement.children.length>1){row.remove();modalDirty=true;}else throw new Error('請保留至少一列。');return;}
   if(action==='snack-details'){openSnackDetails(id);return;}
@@ -2047,9 +2067,9 @@ document.addEventListener('click', (event) => {
   const action = event.target.closest('[data-action]');
   if (action) {
     event.preventDefault();
-    if (['coffee-arrival','coffee-count','gacha-draw','gacha-replay','gacha-retry','count-kind','batch-arrival','batch-add','batch-remove','snack-details','open-empty-stock','open-snack-stock','snack-new','retry-admin-summary','archive-food-wish','archive-wish','supply-stock-filter','supply-expiry-set','supply-expiry-add','supply-expiry-remove','warehouse-kind','supply-arrival','supply-count','supply-count-kind','supply-expiry-close','close-modal', 'quick-add-drink', 'new-drink', 'new-wish', 'edit-drink', 'edit-wish', 'vote-wish', 'view-wish-supporters', 'view-drink-label', 'login', 'view-drink', 'view-frozen', 'retry-frozen', 'toggle-door', 'retry-popularity', 'retry-route'].includes(action.dataset.action)) {
-      if (!busy) runAction(action.dataset.action, action.dataset.id).catch((error) => toast(error.message, true));
-    } else withBusy(() => runAction(action.dataset.action, action.dataset.id), action);
+    if (['coffee-arrival','coffee-count','gacha-draw','gacha-replay','gacha-retry','count-kind','batch-arrival','batch-add','batch-remove','batch-new-item','arrival-new-item','snack-details','open-empty-stock','open-snack-stock','snack-new','retry-admin-summary','archive-food-wish','archive-wish','supply-stock-filter','supply-expiry-set','supply-expiry-add','supply-expiry-remove','warehouse-kind','supply-arrival','supply-count','supply-count-kind','supply-expiry-close','close-modal', 'quick-add-drink', 'new-drink', 'new-wish', 'edit-drink', 'edit-wish', 'vote-wish', 'view-wish-supporters', 'view-drink-label', 'login', 'view-drink', 'view-frozen', 'retry-frozen', 'toggle-door', 'retry-popularity', 'retry-route'].includes(action.dataset.action)) {
+      if (!busy) runAction(action.dataset.action, action.dataset.id, action).catch((error) => toast(error.message, true));
+    } else withBusy(() => runAction(action.dataset.action, action.dataset.id, action), action);
   }
   const displayButton = event.target.closest('[data-display]');
   if (displayButton && !busy) {

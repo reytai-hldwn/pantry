@@ -83,10 +83,30 @@ export const SUPPLY_CATALOG = Object.freeze([
 ].map(([id,name,kind,unit,category,flavor])=>Object.freeze({id,name,kind,unit,active:true,...(kind==='snack'?{category,flavor:flavor||''}: {})})));
 
 export function initialSupplies() {
-  return SUPPLY_CATALOG.map(item=>({...item,stock:null,lastCountAt:null}));
+  return SUPPLY_CATALOG.map(item=>normalizeNoodleVariant({...item,stock:null,lastCountAt:null}));
 }
 
-export const supplyLabel = item => item.flavor ? `${item.name}｜${item.flavor}` : item.name;
+const manhanBeefName = '滿漢大餐牛肉麵';
+const manhanBeefFlavors = new Map([
+  ['滿漢大餐麻辣鍋牛肉麵', '麻辣鍋牛肉麵'],
+  ['滿漢大餐蔥燒牛肉麵', '蔥燒牛肉麵'],
+  [manhanBeefName, '珍味牛肉'],
+]);
+
+// Older warehouse rows store the variant in the product name. Keep using the
+// original supply ID for counts, expiration dates and restock preferences.
+function normalizeNoodleVariant(item) {
+  if (item.kind !== 'noodle') return item;
+  const name = item.name.trim();
+  const flavor = manhanBeefFlavors.get(name);
+  if (!flavor || (name === manhanBeefName && item.flavor)) return item;
+  return { ...item, name: manhanBeefName, flavor };
+}
+
+export function supplyLabel(item) {
+  const { name, flavor } = normalizeNoodleVariant(item);
+  return flavor ? `${name}｜${flavor}` : name;
+}
 export const snackProductKey = name => name.trim().normalize('NFKC').toLowerCase();
 /** Group presentation only; every flavor retains its original product ID and balance. */
 export function groupSnackItems(items) {
@@ -99,7 +119,7 @@ export function groupSnackItems(items) {
   return [...groups.values()];
 }
 
-export function supplyNameKey(item) { const aliases={'多力多滋雙倍起司口味':['多力多滋','超濃起司'],'多力多滋香菜口味':['多力多滋','香菜'],'樂事海苔口味':['樂事','海苔'],'華元蚵仔煎':['華元洋芋片','蚵仔煎'],'華元辣蚵仔煎':['華元洋芋片','辣蚵仔煎']},alias=Object.hasOwn(aliases,item.name.trim().normalize('NFKC').toLowerCase())?aliases[item.name.trim().normalize('NFKC').toLowerCase()]:null;if(!item.flavor&&alias)item={name:alias[0],flavor:alias[1]};return `${item.name.trim().normalize('NFKC').toLowerCase()}\u0000${(item.flavor||'').trim().normalize('NFKC').toLowerCase()}`; }
+export function supplyNameKey(item) { item = normalizeNoodleVariant(item);const aliases={'多力多滋雙倍起司口味':['多力多滋','超濃起司'],'多力多滋香菜口味':['多力多滋','香菜'],'樂事海苔口味':['樂事','海苔'],'華元蚵仔煎':['華元洋芋片','蚵仔煎'],'華元辣蚵仔煎':['華元洋芋片','辣蚵仔煎']},alias=Object.hasOwn(aliases,item.name.trim().normalize('NFKC').toLowerCase())?aliases[item.name.trim().normalize('NFKC').toLowerCase()]:null;if(!item.flavor&&alias)item={name:alias[0],flavor:alias[1]};return `${item.name.trim().normalize('NFKC').toLowerCase()}\u0000${(item.flavor||'').trim().normalize('NFKC').toLowerCase()}`; }
 
 const cadinaFriesName = '卡迪那95℃薯條';
 const excludedSnackHistory = new Set(['烤馬鈴薯風味', '柚子胡椒風味'].map(flavor => supplyNameKey({ name: cadinaFriesName, flavor })));
@@ -237,7 +257,7 @@ export function normalizeSupplyWarehouse(payload) {
     if(item.stock!==null&&!validCount(item.stock))throw new Error('零食、冰品、泡麵與碳粉庫存數量不正確。');
     if(item.lastCountAt!==null&&!validDate(item.lastCountAt))throw new Error('零食、冰品、泡麵與碳粉盤點時間不正確。');
     ids.add(item.id);
-    return supplyAvailability({id:item.id,name:item.name.trim(),kind:item.kind,unit:canonicalSupplyUnit(item.kind,item.name,item.unit),active:item.active,...(item.autoArchived===true?{autoArchived:true}:{}),stock:item.stock,lastCountAt:item.lastCountAt,...(item.lastArrivalAt?{lastArrivalAt:validDate(item.lastArrivalAt)?item.lastArrivalAt:(()=>{throw new Error('入庫時間不正確。');})()}:{}),...(item.kind==='snack'?{category:canonicalSnackCategory(item.category),flavor:item.flavor||''}: {})});
+    return supplyAvailability(normalizeNoodleVariant({id:item.id,name:item.name.trim(),kind:item.kind,unit:canonicalSupplyUnit(item.kind,item.name,item.unit),active:item.active,...(item.autoArchived===true?{autoArchived:true}:{}),stock:item.stock,lastCountAt:item.lastCountAt,...(item.lastArrivalAt?{lastArrivalAt:validDate(item.lastArrivalAt)?item.lastArrivalAt:(()=>{throw new Error('入庫時間不正確。');})()}:{}),...(item.kind==='snack'?{category:canonicalSnackCategory(item.category),flavor:item.flavor||''}:item.kind==='noodle'&&item.flavor?{flavor:item.flavor}:{})}));
   });
   const supplyEvents=markCornStickEvents(supplies,payload.supplyEvents.map(event=>{
     if(!event||typeof event.id!=='string'||!event.id||event.id.length>240||eventIds.has(event.id)||!ids.has(event.supplyId)||!['count','restock','expiry-close','expiry-set'].includes(event.type)||!validCount(event.quantity)||(['restock','expiry-set'].includes(event.type)&&event.quantity===0)||(event.type==='expiry-close'&&event.quantity!==0)||!validDate(event.createdAt)||event.accepted===false||typeof event.recorder!=='string'||!event.recorder.trim()||event.recorder.length>80||typeof event.note!=='string'||event.note.length>500)throw new Error('零食、冰品、泡麵與碳粉異動紀錄不正確。');

@@ -935,3 +935,6 @@ body[data-view=overview] main{max-width:none;padding:29px 34px 12px}
 @media (max-width: 660px) {
   .popularity-cards[data-pantry-page-track] { grid-auto-columns: 100%; }
 }
+.arrival-new-shortcut {
+  margin: 0 0 12px;
+}

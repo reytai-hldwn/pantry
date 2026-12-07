@@ -1624,5 +1624,171 @@ export const CHECKED_DRINK_LABELS = [
       "url": "https://www.costco.com.tw/Health-Beauty/Sports-Performance/Sports-Energy/Morinaga-in-Jelly-Energy-White-Grape-Flavor-180-g-X-18-Count/p/107056",
       "labelUrl": "https://www.costco.com.tw/mediapermalink/107056_desc_1-201202"
     }
+  },
+  {
+    "names": [
+      "Binggrae香蕉牛奶",
+      "Binggrae 香蕉牛奶",
+      "香蕉牛奶"
+    ],
+    "packaging": "鋁箔包",
+    "acceptUnclassifiedPackaging": true,
+    "container": "200 毫升",
+    "ingredients": "牛奶、水、糖、脫脂奶粉、乳清粉、香蕉汁、香蕉香料、 脂肪酸甘油酯、鹿角菜膠、關華豆膠、婀娜多色素。",
+    "allergens": "本產品含有牛奶、不適合其過敏體質者食用。",
+    "nutrition": {
+      "basis": "每份 200 毫升（1 盒）",
+      "energyKcal": 158.3,
+      "proteinG": 5.2,
+      "fatG": 5.5,
+      "saturatedFatG": 2.7,
+      "transFatG": 0,
+      "carbohydrateG": 22,
+      "sugarG": 21,
+      "sodiumMg": 85,
+      "per100": {
+        "energyKcal": 79.2,
+        "proteinG": 2.6,
+        "fatG": 2.8,
+        "saturatedFatG": 1.4,
+        "transFatG": 0,
+        "carbohydrateG": 11,
+        "sugarG": 10.5,
+        "sodiumMg": 42.5
+      }
+    },
+    "source": {
+      "type": "retailer-label",
+      "label": "Costco 好市多・Binggrae香蕉牛奶",
+      "checkedAt": "2026-12-07",
+      "scope": "採 Costco 200 毫升紙盒版標示。",
+      "url": "https://www.costco.com.tw/Food-Dining/Drinks/Beverages-Juice/Binggrae-Banana-Flavored-Milk-Drink-200-ml-X-24-Pack/p/289755",
+      "labelUrl": "https://www.costco.com.tw/medias/sys_master/images/h13/h5e/360951567777822.jpg"
+    }
+  },
+  {
+    "names": [
+      "Binggrae香草牛奶",
+      "Binggrae 香草牛奶"
+    ],
+    "packaging": "鋁箔包",
+    "acceptUnclassifiedPackaging": true,
+    "container": "200 毫升",
+    "ingredients": "牛奶、水、糖、糊精、脫脂奶粉、乳清粉、香草香料、牛奶香料、脂肪酸甘油酯、香草提取物、鹿角菜膠、關華豆膠。",
+    "allergens": "※本產品含有牛奶、不適合其過敏體質者食用\n※本產品生產製程廠房，其設備或生產管線有處理堅果(栗子)。",
+    "nutrition": {
+      "basis": "每份 200 毫升（1 盒）",
+      "energyKcal": 155.4,
+      "proteinG": 4,
+      "fatG": 4.2,
+      "saturatedFatG": 2.8,
+      "transFatG": 0,
+      "carbohydrateG": 25.4,
+      "sugarG": 18.6,
+      "sodiumMg": 46.6,
+      "polyunsaturatedFatG": 0,
+      "monounsaturatedFatG": 0.8,
+      "per100": {
+        "energyKcal": 77.7,
+        "proteinG": 2,
+        "fatG": 2.1,
+        "saturatedFatG": 1.4,
+        "transFatG": 0,
+        "carbohydrateG": 12.7,
+        "sugarG": 9.3,
+        "sodiumMg": 23.3,
+        "polyunsaturatedFatG": 0,
+        "monounsaturatedFatG": 0.4
+      }
+    },
+    "source": {
+      "type": "retailer-label",
+      "label": "Costco 好市多・Binggrae香草牛奶",
+      "checkedAt": "2026-12-07",
+      "scope": "採 Costco 200 毫升紙盒版標示。",
+      "url": "https://www.costco.com.tw/Food-Dining/Drinks/Beverages-Juice/Binggrae-Vanilla-Flavored-Milk-Drink-200-ml-X-24-Pack/p/298726",
+      "labelUrl": "https://www.costco.com.tw/medias/sys_master/images/ha8/ha5/448868562927646.jpg"
+    }
+  },
+  {
+    "names": [
+      "Binggrae草莓牛奶",
+      "Binggrae 草莓牛奶"
+    ],
+    "packaging": "鋁箔包",
+    "acceptUnclassifiedPackaging": true,
+    "container": "200 毫升",
+    "ingredients": "牛奶、水、糖、脫脂奶粉、乳清粉、草莓濃縮汁、草莓香料、脂肪酸甘油酯、鹿角菜膠、關華豆膠、食用色素(食用紅色40號、食用藍色一號)。",
+    "allergens": "本產品含有牛奶、不適合其過敏體質者食用。",
+    "nutrition": {
+      "basis": "每份 200 毫升（1 盒）",
+      "energyKcal": 158.3,
+      "proteinG": 5.2,
+      "fatG": 5.5,
+      "saturatedFatG": 3.3,
+      "transFatG": 0,
+      "carbohydrateG": 22,
+      "sugarG": 21,
+      "sodiumMg": 85,
+      "per100": {
+        "energyKcal": 79.2,
+        "proteinG": 2.6,
+        "fatG": 2.8,
+        "saturatedFatG": 1.7,
+        "transFatG": 0,
+        "carbohydrateG": 11,
+        "sugarG": 10.5,
+        "sodiumMg": 42.5
+      }
+    },
+    "source": {
+      "type": "retailer-label",
+      "label": "Costco 好市多・Binggrae草莓牛奶",
+      "checkedAt": "2026-12-07",
+      "scope": "採 Costco 200 毫升紙盒版標示。",
+      "url": "https://www.costco.com.tw/Food-Dining/Drinks/Beverages-Juice/Binggrae-Strawberry-Flavored-Milk-Drink-200-ml-X-24-Pack/p/298720",
+      "labelUrl": "https://www.costco.com.tw/medias/sys_master/images/hb6/hab/360951570661406.jpg"
+    }
+  },
+  {
+    "names": [
+      "福樂黑芝麻牛乳",
+      "福樂 黑芝麻保久乳飲品",
+      "福樂黑芝麻保久乳"
+    ],
+    "packaging": "鋁箔包",
+    "acceptUnclassifiedPackaging": true,
+    "container": "200 毫升",
+    "ingredients": "水、乳粉、預糊化澱粉、芝麻醬、綜合堅果粉(燕麥、非基因改造黃豆、黑豆、小麥胚芽、黑芝麻、核桃、腰果、榛果、松子)、脂肪酸甘油酯、鹿角菜膠(含葡萄糖)、關華豆膠、香料、鹽、維生素E(含麥芽糊精)。",
+    "allergens": "本產品含有牛奶、堅果、芝麻種子、含穀蛋白之穀物(小麥、燕麥)及大豆。",
+    "nutrition": {
+      "basis": "每份 200 毫升（1 盒）",
+      "energyKcal": 104,
+      "proteinG": 4.2,
+      "fatG": 3.4,
+      "saturatedFatG": 0.8,
+      "transFatG": 0,
+      "carbohydrateG": 14.2,
+      "sugarG": 8.4,
+      "sodiumMg": 94,
+      "per100": {
+        "energyKcal": 52,
+        "proteinG": 2.1,
+        "fatG": 1.7,
+        "saturatedFatG": 0.4,
+        "transFatG": 0,
+        "carbohydrateG": 7.1,
+        "sugarG": 4.2,
+        "sodiumMg": 47
+      }
+    },
+    "source": {
+      "type": "retailer-label",
+      "label": "Costco 好市多・福樂黑芝麻牛乳",
+      "checkedAt": "2026-12-07",
+      "scope": "採 Costco 200 毫升紙盒版標示。",
+      "url": "https://www.costco.com.tw/Food-Dining/Drinks/Beverages-Juice/Freshdelight-Sesame-Milk-200-ml-X-24-Count/p/85670",
+      "labelUrl": "https://www.costco.com.tw/medias/sys_master/images/h90/h03/360951646126110.jpg"
+    }
   }
 ];
