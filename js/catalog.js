@@ -21,9 +21,10 @@ export function canonicalDrinkName(name) {
     ? '日月潭台茶十八號' : name;
 }
 
-/** The confirmed cartons were first registered with unknown or incorrect packaging. */
+/** Correct previously registered packaging when the product has been confirmed. */
 export function canonicalDrinkPackaging(packaging, name = '') {
   if (name === '貝思寶兒檸檬紅茶' && ['其他', '寶特瓶'].includes(packaging)) return '鋁箔包';
+  if (name === '悅氏蜜香紅茶' && packaging === '其他') return '寶特瓶';
   return packaging === '其他' && ['午后時光重乳奶茶','義美寶吉葡萄汁','波蜜蜂蜜檸檬'].includes(name) ? '鋁箔包' : packaging;
 }
 

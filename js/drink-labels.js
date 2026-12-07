@@ -1795,14 +1795,39 @@ export const CHECKED_DRINK_LABELS = [
     "names": [
       "悅氏蜜香紅茶"
     ],
-    "packaging": "其他",
+    "packaging": "寶特瓶",
+    "acceptUnclassifiedPackaging": true,
     "container": "550 毫升",
+    "ingredients": "水、紅茶（水、茶葉）、異抗壞血酸鈉（抗氧化劑）、香料。",
+    "facts": [
+      { "label": "天然咖啡因", "value": "每 100 毫升 20 毫克以下" }
+    ],
+    "nutrition": {
+      "basis": "每份 275 毫升，本瓶含 2 份",
+      "energyKcal": 0,
+      "proteinG": 0,
+      "fatG": 0,
+      "saturatedFatG": 0,
+      "transFatG": 0,
+      "carbohydrateG": 0,
+      "sugarG": 0,
+      "sodiumMg": 17,
+      "per100": {
+        "proteinG": 0,
+        "fatG": 0,
+        "saturatedFatG": 0,
+        "transFatG": 0,
+        "carbohydrateG": 0,
+        "sugarG": 0,
+        "sodiumMg": 6
+      }
+    },
     "source": {
       "type": "retailer",
-      "label": "全聯全電商・悅氏蜜香紅茶",
+      "label": "愛買（Yahoo 購物中心）・悅氏蜜香紅茶",
       "checkedAt": "2026-12-07",
-      "scope": "依商品頁核對容量。商品包裝及營養標示待核對。",
-      "url": "https://pxbox.es.pxmart.com.tw/product/121175"
+      "scope": "依 550 毫升寶特瓶商品規格轉錄。通路頁的每份與每 100 毫升熱量互相矛盾，每 100 毫升熱量待核對瓶身標示。",
+      "url": "https://tw.buy.yahoo.com/gdsale/gdsale.asp?gdid=p0830266553785"
     }
   }
 ];

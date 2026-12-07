@@ -790,22 +790,40 @@
       "sha256": "b4b91df93b630b2bccfc00e1b25f15730dc41693cfd052ccc724aa25f621706a"
     },
     {
-      "file": "freshdelight-black-sesame-milk-200.jpg",
+      "file": "freshdelight-black-sesame-milk-200-upright.jpg",
       "original": "福樂黑芝麻牛乳 200 毫升紙盒",
       "originalSize": [
         1000,
         1000
       ],
       "crop": [
-        70,
-        168,
-        493,
-        725
+        320,
+        105,
+        372,
+        730
       ],
       "checkedAt": "2026-12-07",
       "source": "https://24h.pchome.com.tw/prod/DBAB9G-A900BMW78",
-      "imageUrl": "https://img.pchome.com.tw/cs/items/DBAB9GA900BMW78/i010005_1716165935.jpg",
-      "sha256": "698a77dcec9f7901f737eadbfe0930e2ba8bad3dd1ccc5eaaef3515e9c89b062"
+      "imageUrl": "https://img.pchome.com.tw/cs/items/DBAB9GA900BMW78/i010006_1716165936.jpg",
+      "sha256": "a003ed40dda50af5a90ecba83aed9d226191986b0c57631ed5acf1311d8551ea"
+    },
+    {
+      "file": "yes-honey-scented-black-tea-550.jpg",
+      "original": "悅氏蜜香紅茶 550 毫升寶特瓶",
+      "originalSize": [
+        500,
+        500
+      ],
+      "crop": [
+        179,
+        45,
+        135,
+        445
+      ],
+      "checkedAt": "2026-12-07",
+      "source": "https://tw.buy.yahoo.com/gdsale/gdsale.asp?gdid=p0830266553785",
+      "imageUrl": "https://img.yec.tw/fy/9a35/item/p0830266553785-item-6d27xf4x0500x0500-m.jpg",
+      "sha256": "29dddf997c019b027c623c0c2a8b7f63bf2caab60cec13c1ef5ef5828a12e9b2"
     }
   ],
   "pending": [],
