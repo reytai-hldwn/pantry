@@ -191,7 +191,6 @@ body[data-view=overview] main{max-width:none;padding:29px 34px 12px}
 .pantry-stage .fridge-shelf-rail>i{background:#fff9ed;box-shadow:0 0 3px #fff,0 -2px 8px #ffefcf}
 .pantry-stage .shelf-rail-note{color:#9d825e}
 .pantry-stage .fridge-light{background:#fffdf5;box-shadow:0 0 7px #fff,0 3px 16px #ffefce}
-.pantry-stage .fridge-product-edit{color:#9b7851;border-color:#d7c5ac;background:#fffdf8e6}
 .fridge-scroll-cue,.fridge-caption{color:#a0876a}
 .fridge-popularity, .snack-popularity {
   border: 1px solid #e2ceb0;
@@ -868,10 +867,6 @@ body[data-view=overview] main{max-width:none;padding:29px 34px 12px}
 }
 
 .fridge-product.is-archived :is(.drink-pack-group, .frozen-product-photo) { filter: brightness(.69) saturate(.72); }
-.fridge-window .fridge-product.is-archived .fridge-product-edit {
-  inset: 0; width: 100%; height: 100%; background: transparent; border: 0; border-radius: 5px;
-}
-.fridge-product.is-archived .fridge-product-edit .fridge-detail-arrow { position: absolute; inset-inline-end: 7px; inset-block-end: 12px; }
 .archive-detail-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 16px; }
 
 @media (prefers-reduced-motion: no-preference) {

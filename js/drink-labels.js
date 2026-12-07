@@ -1790,5 +1790,19 @@ export const CHECKED_DRINK_LABELS = [
       "url": "https://www.costco.com.tw/Food-Dining/Drinks/Beverages-Juice/Freshdelight-Sesame-Milk-200-ml-X-24-Count/p/85670",
       "labelUrl": "https://www.costco.com.tw/medias/sys_master/images/h90/h03/360951646126110.jpg"
     }
+  },
+  {
+    "names": [
+      "悅氏蜜香紅茶"
+    ],
+    "packaging": "其他",
+    "container": "550 毫升",
+    "source": {
+      "type": "retailer",
+      "label": "全聯全電商・悅氏蜜香紅茶",
+      "checkedAt": "2026-12-07",
+      "scope": "依商品頁核對容量。商品包裝及營養標示待核對。",
+      "url": "https://pxbox.es.pxmart.com.tw/product/121175"
+    }
   }
 ];

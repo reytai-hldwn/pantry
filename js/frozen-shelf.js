@@ -61,6 +61,20 @@ export const FROZEN_PRODUCTS = [
     nutrition: frozenNutrition(74, [185, 2, 8.9, 6.5, 0, 24.2, 13.6, 64], [250, 2.7, 12, 8.8, 0, 32.7, 18.4, 86], '每支 1 份。依提供的包裝營養標示。'),
   },
   {
+    name: '哈根達斯冰淇淋',
+    photo: './assets/frozen/haagen-dazs-cup-assortment.webp',
+    widePhoto: true,
+    photoNote: '口味合圖包含夏威夷果仁、巧克力、開心果牛奶和草莓，供應口味依現場為準。',
+    source: 'https://www.momoshop.com.tw/product/9946738',
+  },
+  {
+    name: '哈根達斯冰棒',
+    photo: './assets/frozen/haagen-dazs-bar-assortment.webp',
+    widePhoto: true,
+    photoNote: '商品圖展示 4 種口味的雪糕，供應口味依現場為準。',
+    source: 'https://www.momoshop.com.tw/product/9946739',
+  },
+  {
     name: '哈根達斯比利時巧克力冰淇淋 473 毫升',
     aliases: ['哈根達斯比利時巧克力冰淇淋品脫杯'],
     photo: './assets/frozen/haagen-dazs-belgian-chocolate-473.webp',

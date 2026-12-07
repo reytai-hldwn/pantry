@@ -27,7 +27,7 @@ try {
     const backend = websiteBackend();
     backend.sheets.Catalog.rows.splice(1, 99, ...names.map((name, i) => ['new-' + i, name, ['茶飲','果汁','果汁','牛乳／植物奶'][i], i===3?'鋁箔包':'其他', '包', 24, 10, true]));
     const originalRows = structuredClone(backend.sheets.Catalog.rows);
-    const context = await browser.newContext({ viewport: { width, height: 960 }, reducedMotion: 'reduce' });
+    const context = await browser.newContext({ viewport: { width, height: 960 }, reducedMotion: 'reduce', hasTouch: width < 900 });
     const page = await context.newPage(), errors = [], photos = [], writes = [];
     page.on('pageerror', e => errors.push(e.message));
     page.on('request', r => { if (/\/assets\/(?:display\/)?(?:afternoon-rich|imei-grape|bomy-honey|calpis-happy)/.test(r.url())) photos.push(r.url()); });
@@ -49,7 +49,22 @@ try {
       const img = card.locator('.drink-product-photo');
       await img.evaluate(image => image.decode());
       assert.match(await card.locator('.drink-photo-viewport').evaluate(e => getComputedStyle(e).clipPath), /^polygon\(/);
-      await card.locator('[data-action="view-drink"]').click();
+      if (i === 3) {
+        const trigger = card.getByRole('button', { name: '查看可爾必思飲料資訊' });
+        await trigger.focus();
+        await page.keyboard.press('Enter');
+      } else {
+        const photo = await card.locator('.drink-photo-viewport').boundingBox();
+        assert.ok(photo, 'the product image has a clickable area');
+        const x = photo.x + photo.width / 2;
+        const y = photo.y + photo.height / 2;
+        if (width < 900) await page.touchscreen.tap(x, y);
+        else {
+          await page.mouse.move(x, y);
+          assert.equal(await page.evaluate(([x, y]) => getComputedStyle(document.elementFromPoint(x, y)).cursor, [x, y]), 'pointer');
+          await page.mouse.click(x, y);
+        }
+      }
       await page.waitForSelector('.drink-information');
       assert.equal(await page.locator('.drink-detail-hero .subtle').innerText(), '鋁箔包');
       assert.ok((await page.locator('.drink-information').innerText()).includes(['330 毫升', '125 毫升', '160 毫升', '160 毫升'][i]));
