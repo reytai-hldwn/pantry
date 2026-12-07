@@ -39,6 +39,22 @@ test('a single shelf places available drinks first and keeps the specified soy a
  assert.match(html, /class="fridge-product is-archived" data-drink-id="old"/);
 });
 
+test('Binggrae milk flavors stay together within each availability group', () => {
+ const category = '牛乳／植物奶';
+ const drinks = [
+   { id: 'banana', name: 'Binggrae香蕉牛奶', category, packaging: '鋁箔包' },
+   { id: 'sesame', name: '福樂黑芝麻牛乳', category, packaging: '鋁箔包' },
+   { id: 'vanilla', name: 'Binggrae 香草牛奶', category, packaging: '其他' },
+   { id: 'strawberry', name: 'Binggrae草莓牛奶', category, packaging: '其他' },
+   { id: 'melon', name: 'Binggrae 哈密瓜牛奶', category, packaging: '鋁箔包', active: false },
+   { id: 'old-soy', name: '歷史植物奶', category, packaging: '鋁箔包', active: false },
+   { id: 'coffee', name: 'Binggrae咖啡牛奶', category, packaging: '鋁箔包', active: false },
+ ];
+ const html = renderFridge(drinks, { isOpen: true });
+ const ids = [...html.matchAll(/data-drink-id="([^"]+)"/g)].map(match => match[1]);
+ assert.deepEqual(ids, ['banana', 'vanilla', 'strawberry', 'sesame', 'melon', 'coffee', 'old-soy']);
+});
+
 test('only recorded drink zeros become historical and replenish under the same ID',()=>{
  const unknown={id:'unknown',active:true,stock:null,lastCountAt:null};assert.equal(drinkAvailability(unknown),unknown);
  const zero=drinkAvailability({id:'a',active:true,stock:0,lastCountAt:'2026-11-04'});assert.equal(zero.active,false);assert.equal(zero.autoArchived,true);

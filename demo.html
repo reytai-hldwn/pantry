@@ -4740,7 +4740,16 @@ function orderFridgeShelf(drinks, category) {
     const [soyMilk] = ordered.splice(soy, 1);
     ordered.splice(ordered.indexOf(rice), 0, soyMilk);
   }
-  return ordered;
+  if (category !== '牛乳／植物奶') return ordered;
+  const isBinggraeMilk = drink => /^Binggrae.*牛奶/iu.test(drink.name);
+  const grouped = new Set();
+  return ordered.flatMap(drink => {
+    if (!isBinggraeMilk(drink)) return [drink];
+    const rank = archiveRank(drink);
+    if (grouped.has(rank)) return [];
+    grouped.add(rank);
+    return ordered.filter(item => archiveRank(item) === rank && isBinggraeMilk(item));
+  });
 }
 
 /** A bounded public display; inventory quantities are deliberately opt-in. */
