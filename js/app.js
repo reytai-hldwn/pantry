@@ -99,7 +99,11 @@ const preferenceMode = (kind,id) => restockPreferenceMode(store.restockPreferenc
 const restockPaused = (kind,id) => preferenceMode(kind,id)!=='normal';
 const sortedStock = items => sortInventoryItems(items,store.restockPreferences||[]);
 const countNameCollator = new Intl.Collator('zh-Hant-TW-u-co-stroke',{numeric:true,sensitivity:'base'});
-const sortedCountItems = items => [...items].sort((a,b)=>countNameCollator.compare(a.name,b.name)||countNameCollator.compare(a.flavor||'',b.flavor||''));
+function sortedCountItems(items) {
+  const byName = [...items].sort((a, b) => countNameCollator.compare(a.name, b.name) ||
+    countNameCollator.compare(a.flavor || '', b.flavor || ''));
+  return sortInventoryItems(byName);
+}
 const needsRestock = (item,kind='drink') => preferenceMode(kind,item.id)==='consider';
 const eventItem = event => event.coffeeId ? coffeeInventory(store.coffeeReceipts).find(item=>item.id===event.coffeeId) : event.supplyId ? supplyById(event.supplyId) : drinkById(event.drinkId);
 const eventExpiry = event => event.expiresOn || (event.batchId ? (store.supplyEvents||[]).find(batch=>batch.id===event.batchId)?.expiresOn : null);
