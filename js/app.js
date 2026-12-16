@@ -247,7 +247,9 @@ function inventoryToolbar(warehouse = false) {
 }
 
 function renderOverview() {
-  const rankPosition = main.querySelector('.fridge-popularity [data-pantry-page-track]')?.scrollLeft;
+  const previousPopularity = main.querySelector('.fridge-popularity');
+  if (previousPopularity) popularityExpanded = previousPopularity.open;
+  const rankPosition = previousPopularity?.querySelector('[data-pantry-page-track]')?.scrollLeft;
   main.innerHTML = `<div class="pantry-heading">${heading('OPEN A LITTLE HAPPINESS', '今天，喝點什麼？', '果汁、茶飲，還有冰品，隨時來冰箱補給。')}</div>` +
     `<section class="pantry-overview" aria-label="飲料冰箱"><div class="inventory-panel fridge-panel${fridgeOpen ? ' is-browsing' : ''}">${inventoryToolbar()}<div id="inventory-table"></div></div></section>`;
   $('.fridge-panel > .toolbar').hidden = !fridgeOpen;
@@ -625,6 +627,8 @@ function renderInventoryTable() {
   if(warehouse)drinks=sortedStock(drinks);
   if (!drinks.length && warehouse) { target.innerHTML = empty('這一格還沒有飲料', '換個分類或關鍵字看看。'); return; }
   if (!warehouse) {
+    const previousPopularity = target.querySelector('.fridge-popularity');
+    if (previousPopularity) popularityExpanded = previousPopularity.open;
     target.innerHTML = renderFridge(drinks, { sceneDrinks: activeDrinks(), showDrinks: category !== '冰品', loading:store.mode==='google'&&!store.googleViewLoaded, isOpen: fridgeOpen, lastInventoryAt: store.data.lastInventoryAt, formatDate, showQuantities: false,
       popularityOpen: popularityExpanded, popularity: fridgePopularity, popularityLoading, popularityError });
     syncFridgeScene(target.querySelector('.pantry-stage'));

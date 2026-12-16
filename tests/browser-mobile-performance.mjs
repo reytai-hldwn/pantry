@@ -44,7 +44,16 @@ try{
   await page.goto(`${base}/index.html`,{waitUntil:'domcontentloaded'});await page.waitForSelector('.pantry-stage');await page.evaluate(()=>document.fonts.ready);
   assert.deepEqual(reads,['public']);
   assert.ok(requests.every(url=>!url.includes('/assets/display/')&&!url.includes('pantry-office-')&&!url.includes('pantry-scene-approved.png')&&!url.includes('holdwin-mark.png')&&!url.includes('pantry-hand-complete')),'closed mobile view avoids drink originals, desktop scenes, full board/logo/font');
-  await page.locator('.fridge-door').click();await page.waitForSelector('.fridge.is-ready');assert.equal(await page.locator('.fridge-popularity').evaluate(node=>node.open),false);assert.equal(reads.filter(action=>action==='popularity').length,0);await page.locator('.fridge-popularity>summary').focus();await page.keyboard.press('Enter');await stats.started;
+  await page.locator('.fridge-door').click();await page.waitForSelector('.fridge.is-ready');assert.equal(await page.locator('.fridge-popularity').evaluate(node=>node.open),false);assert.equal(reads.filter(action=>action==='popularity').length,0);
+  const keptOpen=await page.evaluate(()=>{
+    const panel=document.querySelector('.fridge-popularity');
+    panel.querySelector('summary').click();
+    const search=document.querySelector('#search');
+    search.dispatchEvent(new Event('input',{bubbles:true}));
+    return document.querySelector('.fridge-popularity').open;
+  });
+  assert.equal(keptOpen,true,'rerender keeps the live open state before the native toggle event');
+  await stats.started;
   assert.equal(await page.locator('.fridge-product').count(),40);assert.match(await page.locator('.fridge-popularity').innerText(),/正在整理/);
   await page.locator('#search').fill('光泉牛乳');assert.equal(await page.locator('.fridge-product').count(),1);
   await page.locator('#search').clear();
