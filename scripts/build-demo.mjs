@@ -63,7 +63,7 @@ const syntax = spawnSync(process.execPath, ['--check', '--input-type=module'], {
 if (syntax.status !== 0) throw new Error(`Standalone demo module failed syntax validation: ${syntax.stderr}`);
 html = html
   .replace(/<script id="pantry-entry-hints">[\s\S]*?<\/script>/, '')
-  .replace('  <script type="module" src="./js/early-inventory.js"></script>', '')
+  .replace('  <script type="module" async src="./js/early-inventory.js"></script>', '')
   .replaceAll('./assets/holdwin-mark-small.webp', `data:image/webp;base64,${mark.toString('base64')}`)
   .replace(/\s*<link rel="(?:preconnect|modulepreload)"[^>]+>/g, '')
   .replace('  <link rel="stylesheet" href="./styles.css">', () => `<style>\n${styles}\n${themes}\n${fridge}\n${previewPantry}\n</style>`)

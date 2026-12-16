@@ -454,6 +454,7 @@ export class GoogleInventoryStore {
   async openPublic() {
     if (!this.googleViewLoaded) return this.init();
     if (!this.inWarehouse) return this.data;
+    const warehouseReadAt = this.freshWarehouseSnapshot()?.readAt;
     // Reuse already validated display fields when returning from administration.
     // Quantities and histories stay out of public views and persistent storage.
     // A recent warehouse snapshot is kept only in this tab’s private memory.
@@ -464,7 +465,7 @@ export class GoogleInventoryStore {
     ++this.googleReadSequence;
     this.pendingGoogleReads.delete('public');
     this.applyGoogleView(result, false);
-    this.revalidateOnStart = true;
+    this.revalidateOnStart = warehouseReadAt !== this.warehouseViewReadAt;
     return this.data;
   }
 
@@ -630,9 +631,12 @@ export class GoogleInventoryStore {
     if (this.adminSummaryRequest) return this.adminSummaryRequest;
     this.adminSummaryRequest = (async () => {
       const writeSequence=this.confirmedWriteSequence;
-      let value = await this.readPublicData(validateGoogleScriptUrl(this.url), {action:'admin',...(force?{force:true}:{})});
+      const endpoint = validateGoogleScriptUrl(this.url);
+      const early = this.readPublicData === fetchGooglePublicData ? takeEarlyInventoryRead(endpoint, 'admin') : null;
+      let value = await (early && !force && writeSequence === 0 ? early :
+        this.readPublicData(endpoint, { action: 'admin', ...(force ? { force: true } : {}) }));
       if (value?.error === 'unsupported_action') {
-        const legacy = normalizeGooglePublicData(await this.readPublicData(validateGoogleScriptUrl(this.url), {action:'warehouse'}),{warehouse:true});
+        const legacy = (await this.fetchWarehouseSnapshot(force)).result;
         const items = [...legacy.data.drinks.map(item=>({...item,kind:'drink'})),...legacy.supplies];
         value = {ok:true,version:1,totalDrinks:legacy.data.drinks.length,pendingWishes:legacy.data.wishes.filter(wish=>wish.status==='pending').length,
           manualSnackItems:items.filter(item=>item.kind==='snack'&&(item.active!==false||item.autoArchived===true)&&legacy.restockPreferences.some(entry=>entry.kind==='snack'&&entry.itemId===item.id&&entry.mode==='consider')).map(item=>({kind:'snack',id:item.id,name:item.name,unit:item.unit,stock:item.stock,mode:'consider',markedAt:legacy.restockPreferences.find(entry=>entry.kind==='snack'&&entry.itemId===item.id).updatedAt})),

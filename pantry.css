@@ -933,3 +933,21 @@ body[data-view=overview] main{max-width:none;padding:29px 34px 12px}
 .arrival-new-shortcut {
   margin: 0 0 12px;
 }
+.warehouse-skeleton { padding: 0 16px; }
+.warehouse-skeleton > span {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  align-items: center;
+  gap: 12%;
+  min-height: 60px;
+}
+.warehouse-skeleton > span + span { border-top: 1px solid var(--line); }
+.warehouse-skeleton i {
+  display: block;
+  width: 80%;
+  height: 12px;
+  border-radius: 8px;
+  background: currentColor;
+  opacity: .09;
+}
+.warehouse-skeleton > span:nth-child(even) > i:first-child { width: 62%; }

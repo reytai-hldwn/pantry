@@ -24,6 +24,7 @@ const store = window.DRINKS_CONFIG?.provider === 'google' ? new GoogleInventoryS
 const $ = (selector) => document.querySelector(selector);
 const main = $('#main');
 const modal = $('#modal');
+const navigation = $('#navigation');
 const categories = CATEGORIES_ORDER;
 const categoryNames = () => [...new Set([...categories, ...store.data.drinks.map((drink) => drink.category)])];
 const activeDrinks = () => store.data.drinks.filter((drink) => drink.active !== false);
@@ -66,6 +67,8 @@ let supplyQuery = '';
 let supplyFilter = 'all';
 let supplyCategory = '';
 let supplyProduct = '';
+let supplyHistorySource = null;
+let supplyHistoryByItem = new Map();
 let countKind = 'drink';
 const countFilters=Object.fromEntries(['drink','snack','frozen','noodle','toner'].map(kind=>[kind,{category:'',product:'',query:''}]));
 let popularityExpanded = false;
@@ -345,9 +348,16 @@ function openSnackDetails(id){
   showModal('編輯零食品名與口味','相同品名可以分不同口味；這次不更動庫存與入庫紀錄。',`<form id="snack-details-form" data-id="${h(id)}" data-expected-name="${h(item.name)}" data-expected-flavor="${h(item.flavor||'')}"><label class="field">品名<input name="name" value="${h(item.name)}" required maxlength="80"></label><label class="field">口味（選填）<input name="flavor" value="${h(item.flavor||'')}" maxlength="80"></label><div class="form-actions"><button type="submit" class="button">儲存品名與口味</button>${button('取消','close-modal','type="button"','button-outline')}</div></form>`);
 }
 function renderSnackFlavorStats(){
-  if(warehouseKind!=='snack')return '';
-  const rows=snackFlavorStatistics(supplyItems(),store.supplyEvents||[]);
-  return `<details class="panel snack-flavor-stats"><summary>品名與口味統計</summary><p class="subtle">累計入庫是到貨量。每5個工作日消耗依兩次實際盤點與中間入庫估算，排除週末；未滿一個工作日或數量異常的區間不採用，資料不足顯示累積盤點中。</p><div class="table-scroll"><table><thead><tr><th>品名</th><th>口味</th><th>累計入庫</th><th>每5個工作日消耗</th></tr></thead><tbody>${rows.map(row=>`<tr><td>${h(row.name)}</td><td>${h(row.flavor||'未填口味')}</td><td>${row.arrivals} ${h(row.unit)}</td><td>${row.weekly===null?'累積盤點中':`${row.weekly} ${h(row.unit)}`}</td></tr>`).join('')}</tbody></table></div></details>`;
+  const details = document.createElement('details');
+  details.className = 'panel snack-flavor-stats';
+  details.innerHTML = '<summary>品名與口味統計</summary>';
+  details.addEventListener('toggle', function loadStatistics() {
+    if (!details.open) return;
+    details.removeEventListener('toggle', loadStatistics);
+    const rows = snackFlavorStatistics(supplyItems(), store.supplyEvents || []);
+    details.insertAdjacentHTML('beforeend', `<p class="subtle">累計入庫是到貨量。每5個工作日消耗依兩次實際盤點與中間入庫估算，排除週末；未滿一個工作日或數量異常的區間不採用，資料不足顯示累積盤點中。</p><div class="table-scroll"><table><thead><tr><th>品名</th><th>口味</th><th>累計入庫</th><th>每5個工作日消耗</th></tr></thead><tbody>${rows.map(row=>`<tr><td>${h(row.name)}</td><td>${h(row.flavor||'未填口味')}</td><td>${row.arrivals} ${h(row.unit)}</td><td>${row.weekly===null?'累積盤點中':`${row.weekly} ${h(row.unit)}`}</td></tr>`).join('')}</tbody></table></div>`);
+  });
+  main.append(details);
 }
 
 function renderWarehouse() {
@@ -362,7 +372,7 @@ function renderWarehouse() {
   }else{
     main.innerHTML+=supplyUpgradeNotice(warehouseKind)+(supplyNeedsExpiry(warehouseKind)?supplyExpirySetNotice():'')+`<div class="supply-intro"><p>${warehouseKind==='frozen'?'冰品依支、杯、盒等實際包裝登記，補貨以人工勾選為準；庫存為 0 自動歸入歷史品項。':warehouseKind==='toner'?'固定黑、黃、紅、藍四色，單位為盒。':warehouseKind==='snack'?'依包裝單位登記，數量是最近確認與後續入庫的紀錄值。快沒了時可更新數量，想補貨時手動勾選。':'依品項使用杯或碗。入庫必填保存期限，分批保留；30 天內到期會提醒。'}直接填寫數量，不做整箱換算；未盤點不當作 0。</p></div>${renderSupplySearchControls()}${warehouseKind==='snack'?'<p class="subtle snack-stock-policy">庫存量少只列出數量 1–10 且已勾選需要補貨的零食；0 自動歸入歷史品項。各口味分開紀錄，零食不顯示效期提醒。</p>':''}<div class="supply-stock-filters filter-tabs" role="group" aria-label="庫存範圍">${[['low','庫存量少'],['all','供應中'],...(warehouseKind==='toner'?[]:[['archived','歷史品項']])].map(([value,label])=>`<button type="button" class="filter-tab${supplyFilter===value?' selected':''}" data-action="supply-stock-filter" data-id="${value}" aria-pressed="${supplyFilter===value}">${label}</button>`).join('')}</div><div class="inventory-panel" id="supply-inventory"></div>`;
     renderSupplyInventory();
-    main.insertAdjacentHTML('beforeend',renderSnackFlavorStats());
+    if (warehouseKind === 'snack') renderSnackFlavorStats();
   }
 }
 
@@ -447,38 +457,63 @@ function toggleSnackRestockGroup(control) {
   } else withBusy(() => applySnackGroupRestock(intents), control);
 }
 
-function renderSupplyInventoryRow(item,{rowspan=1,showName=true,grouped=false,groupControl=''}={}) {
+function warehouseSupplyHistory() {
+  const source = store.supplyEvents;
+  if (source === supplyHistorySource) return supplyHistoryByItem;
+  supplyHistorySource = source;
+  supplyHistoryByItem = new Map();
+  for (const event of source || []) {
+    let history = supplyHistoryByItem.get(event.supplyId);
+    if (!history) {
+      history = { events: [], arrival: null, arrivalTime: -Infinity };
+      supplyHistoryByItem.set(event.supplyId, history);
+    }
+    history.events.push(event);
+    if (event.type === 'restock') {
+      const time = Date.parse(event.createdAt);
+      if (time > history.arrivalTime) {
+        history.arrival = event;
+        history.arrivalTime = time;
+      }
+    }
+  }
+  return supplyHistoryByItem;
+}
 
-    const arrival=(store.supplyEvents||[]).filter(event=>event.supplyId===item.id&&event.type==='restock').sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt))[0];
+function renderSupplyInventoryRow(item,history,{rowspan=1,showName=true,grouped=false,groupControl=''}={}) {
+
+    const arrival=history?.arrival;
     const color=item.kind==='toner'?item.id.split('-').pop():'';
     const canArrive=canSupplyArrive(item.kind)&&(item.active!==false||store.supportsArchivedArrivals);
-    return `<tr class="${grouped?'snack-flavor-row':''}" data-supply-id="${h(item.id)}">${showName?`<td class="supply-col-name" rowspan="${rowspan}"><div class="supply-name">${color?`<span class="toner-swatch toner-${h(color)}" aria-hidden="true"></span>`:`<span class="noodle-mark" aria-hidden="true">${item.kind==='snack'?'▧':item.kind==='frozen'?'❄':'♨'}</span>`}<strong>${h(grouped?item.name:supplyLabel(item))}</strong></div><span class="cell-note">單位：${h(item.unit)}${item.kind==='snack'?` · ${h(item.category)}`:''}${snackPackHint(item)?` · ${h(snackPackHint(item))}`:''}</span>${groupControl}</td>`:''}<td class="supply-col-stock" data-label="${item.kind==='snack'?'紀錄數量':'庫存數量'}">${grouped&&(item.flavor||rowspan>1)?`<strong class="snack-flavor-label">${h(item.flavor||'未填口味')}</strong>`:''}<div class="stock-value ${needsRestock(item,item.kind)?'low warehouse-low':''}">${item.stock===null?(item.kind==='snack'?'尚未確認':'待盤點'):item.stock}<small>${item.stock===null?'':h(item.unit)}</small></div>${item.active===false?'<span class="pill pill-muted">歷史品項</span>':''}${restockState(item,item.kind)}</td>${supplyNeedsExpiry(item.kind)?`<td class="supply-col-expiry" data-label="保存期限／入庫批次">${renderSupplyBatches(item)}</td>`:''}<td class="cell-note supply-col-count" data-label="${item.kind==='snack'?'最近數量更新':'最近盤點'}">${formatDate(item.kind==='snack'?[item.lastCountAt,item.lastArrivalAt].filter(Boolean).sort().at(-1):item.lastCountAt,true)}</td><td class="cell-note supply-col-arrival" data-label="最近入庫">${arrival?`${formatDate(arrival.createdAt,true)} · ＋${arrival.quantity} ${h(arrival.unit||item.unit)}`:'尚無紀錄'}</td><td class="supply-col-actions"><div class="inline-actions">${button('＋ 快速入庫','supply-arrival',`data-id="${h(item.id)}"${canArrive?'':' disabled'}`,'button-small button-outline')}${supplyNeedsExpiry(item.kind)?button('補登效期','supply-expiry-set',`data-id="${h(item.id)}"${store.supportsSupplyExpirySet&&(item.kind!=='snack'||store.supportsSnacks)&&item.lastCountAt&&item.stock>0?'':' disabled'}`,'button-small button-outline'):''}${item.kind==='snack'?button('編輯品名／口味','snack-details',`data-id="${h(item.id)}"${store.supportsSnackFlavors&&item.active!==false?'':' disabled'}`,'button-small button-plain'):''}${item.active===false?'':button(item.kind==='snack'?'更新數量':'盤點','supply-count',`data-id="${h(item.id)}"${store.supportsSupplies&&(item.kind!=='snack'||store.supportsSnacks)?'':' disabled'}`,'button-small button-plain')}</div></td></tr>`;
+    return `<tr class="${grouped?'snack-flavor-row':''}" data-supply-id="${h(item.id)}">${showName?`<td class="supply-col-name" rowspan="${rowspan}"><div class="supply-name">${color?`<span class="toner-swatch toner-${h(color)}" aria-hidden="true"></span>`:`<span class="noodle-mark" aria-hidden="true">${item.kind==='snack'?'▧':item.kind==='frozen'?'❄':'♨'}</span>`}<strong>${h(grouped?item.name:supplyLabel(item))}</strong></div><span class="cell-note">單位：${h(item.unit)}${item.kind==='snack'?` · ${h(item.category)}`:''}${snackPackHint(item)?` · ${h(snackPackHint(item))}`:''}</span>${groupControl}</td>`:''}<td class="supply-col-stock" data-label="${item.kind==='snack'?'紀錄數量':'庫存數量'}">${grouped&&(item.flavor||rowspan>1)?`<strong class="snack-flavor-label">${h(item.flavor||'未填口味')}</strong>`:''}<div class="stock-value ${needsRestock(item,item.kind)?'low warehouse-low':''}">${item.stock===null?(item.kind==='snack'?'尚未確認':'待盤點'):item.stock}<small>${item.stock===null?'':h(item.unit)}</small></div>${item.active===false?'<span class="pill pill-muted">歷史品項</span>':''}${restockState(item,item.kind)}</td>${supplyNeedsExpiry(item.kind)?`<td class="supply-col-expiry" data-label="保存期限／入庫批次">${renderSupplyBatches(item, history?.events)}</td>`:''}<td class="cell-note supply-col-count" data-label="${item.kind==='snack'?'最近數量更新':'最近盤點'}">${formatDate(item.kind==='snack'?[item.lastCountAt,item.lastArrivalAt].filter(Boolean).sort().at(-1):item.lastCountAt,true)}</td><td class="cell-note supply-col-arrival" data-label="最近入庫">${arrival?`${formatDate(arrival.createdAt,true)} · ＋${arrival.quantity} ${h(arrival.unit||item.unit)}`:'尚無紀錄'}</td><td class="supply-col-actions"><div class="inline-actions">${button('＋ 快速入庫','supply-arrival',`data-id="${h(item.id)}"${canArrive?'':' disabled'}`,'button-small button-outline')}${supplyNeedsExpiry(item.kind)?button('補登效期','supply-expiry-set',`data-id="${h(item.id)}"${store.supportsSupplyExpirySet&&(item.kind!=='snack'||store.supportsSnacks)&&item.lastCountAt&&item.stock>0?'':' disabled'}`,'button-small button-outline'):''}${item.kind==='snack'?button('編輯品名／口味','snack-details',`data-id="${h(item.id)}"${store.supportsSnackFlavors&&item.active!==false?'':' disabled'}`,'button-small button-plain'):''}${item.active===false?'':button(item.kind==='snack'?'更新數量':'盤點','supply-count',`data-id="${h(item.id)}"${store.supportsSupplies&&(item.kind!=='snack'||store.supportsSnacks)?'':' disabled'}`,'button-small button-plain')}</div></td></tr>`;
 
 }
 
 function renderSupplyInventory(){
   const target=$('#supply-inventory');if(!target)return;
-  const items=sortedStock(supplyItems().filter(item=>item.kind===warehouseKind&&matchesSupplyInventoryFilter(item,supplyFilter,store.restockPreferences||[])&&(!supplyCategory||item.kind!=='snack'||item.category===supplyCategory)&&(!supplyProduct||item.kind!=='snack'||item.name===supplyProduct)&&(!supplyQuery||supplyLabel(item).toLocaleLowerCase().includes(supplyQuery.toLocaleLowerCase()))));
+  const query = supplyQuery.toLocaleLowerCase();
+  const items=sortedStock(supplyItems().filter(item=>item.kind===warehouseKind&&matchesSupplyInventoryFilter(item,supplyFilter,store.restockPreferences||[])&&(!supplyCategory||item.kind!=='snack'||item.category===supplyCategory)&&(!supplyProduct||item.kind!=='snack'||item.name===supplyProduct)&&(!query||supplyLabel(item).toLocaleLowerCase().includes(query))));
+  const history = warehouseSupplyHistory();
   const groups=warehouseKind==='snack'?groupSnackItems(items):null;
   const body = groups ? groups.map(group => {
     const archived = supplyFilter === 'archived';
     const groupControl = renderSnackGroupRestock(group.key, restockGroupItems(group.key, archived), archived);
     return `<tbody class="snack-product-group" data-snack-product="${h(group.name)}">${group.items.map((item, index) =>
-      renderSupplyInventoryRow(item, { rowspan: group.items.length, showName: index === 0, grouped: true, groupControl })).join('')}</tbody>`;
-  }).join('') : `<tbody>${items.map(item => renderSupplyInventoryRow(item)).join('')}</tbody>`;
+      renderSupplyInventoryRow(item, history.get(item.id), { rowspan: group.items.length, showName: index === 0, grouped: true, groupControl })).join('')}</tbody>`;
+  }).join('') : `<tbody>${items.map(item => renderSupplyInventoryRow(item, history.get(item.id))).join('')}</tbody>`;
   target.innerHTML=items.length?`<div class="table-scroll"><table><thead><tr><th>品項</th><th>${warehouseKind==='snack'?'口味與紀錄數量':'庫存數量'}</th>${supplyNeedsExpiry(warehouseKind)?'<th>保存期限／入庫批次</th>':''}<th>${warehouseKind==='snack'?'最近數量更新':'最近盤點'}</th><th>最近入庫</th><th>登記</th></tr></thead>${body}</table></div><div class="table-bottom">顯示 ${items.length} 種${SUPPLY_KINDS[warehouseKind]}${groups?` · ${groups.length} 個品名`:''} · 每次登記保留時間與登記人</div>`:empty('找不到這個品項','換個關鍵字看看。');
   target.querySelectorAll('[data-restock-group][data-mixed]').forEach(control => { control.indeterminate = true; });
 }
 
-function renderSupplyBatches(item){
-  const batches=supplyBatches(item.id,store.supplyEvents||[]);
+function renderSupplyBatches(item, events = []){
+  const batches=supplyBatches(item.id,events);
   if(!batches.length)return `<span class="cell-note">${item.stock>0?'既有庫存效期待補':item.stock===0?'目前無待處理批次':'首次入庫時登記'}</span>`;
   const first=batches[0],status=supplyExpiryStatus(first.expiresOn);
   return `<details class="supply-batches"><summary><span class="expiry-badge expiry-${status.kind}">${h(first.expiresOn||'未登記日期')} · ${status.label}</span><small>${batches.length} 個批次</small></summary><ul>${batches.map(batch=>{
     const state=supplyExpiryStatus(batch.expiresOn);
     const correct = store.supportsSupplyExpiryCorrection ? button('更正效期', 'supply-expiry-correction', `data-id="${h(batch.id)}"`, 'button-small button-plain') : '';
     return `<li data-batch-id="${h(batch.id)}"><span class="expiry-badge expiry-${state.kind}">${h(batch.expiresOn||'未登記日期')} · ${state.label}</span><span>${batch.type==='expiry-set'?'效期核對':'入庫'} ${batch.quantity} ${h(item.unit)} · ${formatDate(batch.createdAt,true)}</span>${correct}${button('此批已用完','supply-expiry-close',`data-id="${h(batch.id)}"${store.supportsSupplyExpiry?'':' disabled'}`,'button-small button-plain')}</li>`;
-  }).join('')}</ul><p>數量為入庫或效期核對時的記錄，剩餘請實際確認。標記用完可解除提醒；盤點為 0 會結束之前批次。</p></details>${supplyHasUntrackedExpiry(item.id,store.supplyEvents||[])?'<p class="cell-note">既有或調整的庫存尚未附效期，請核對現場。</p>':''}`;
+  }).join('')}</ul><p>數量為入庫或效期核對時的記錄，剩餘請實際確認。標記用完可解除提醒；盤點為 0 會結束之前批次。</p></details>${supplyHasUntrackedExpiry(item.id,events)?'<p class="cell-note">既有或調整的庫存尚未附效期，請核對現場。</p>':''}`;
 }
 
 function supplyExpirySetNotice() {
@@ -1394,6 +1429,10 @@ async function route() {
     main.setAttribute('aria-busy', 'true');
     const reading = adminViews.has(view) ? store.openWarehouse() : store.openPublic();
     if (view === 'overview') { if (!store.googleViewLoaded) renderOverview(); }
+    else if (view === 'products' || view === 'count') {
+      main.innerHTML = heading(view === 'products' ? 'WAREHOUSE INVENTORY' : 'QUICK STOCKTAKE', viewNames[view], '正在讀取共用庫存…') +
+        `<div class="panel warehouse-skeleton" aria-hidden="true">${'<span><i></i><i></i><i></i></span>'.repeat(6)}</div>`;
+    }
     else main.innerHTML = `<div class="loading-state"><span class="loader"></span><p>正在開啟${viewNames[view]}，讀取共用資料…</p></div>`;
     try { await reading; }
     catch (error) {
@@ -2062,6 +2101,18 @@ async function withBusy(task, element) {
     buttons.forEach((item) => { item.disabled = false; }); busy = false;
     if(store.stocktakeRefreshPending){store.stocktakeRefreshPending=false;setTimeout(()=>refreshCurrentView(),0);}
   }
+}
+
+function prefetchWarehouseNavigation(event) {
+  if (store.mode !== 'google' || store.inWarehouse || busy || dirty) return;
+  const link = event.target.closest('a[data-view="products"],a[data-view="count"]');
+  if (!link || link.hidden) return;
+  if (event.type === 'pointerover' && (event.pointerType !== 'mouse' || link.contains(event.relatedTarget))) return;
+  store.prefetchWarehouse().catch(() => {});
+}
+
+for (const event of ['pointerover', 'pointerdown', 'focusin']) {
+  navigation.addEventListener(event, prefetchWarehouseNavigation);
 }
 
 document.addEventListener('click', (event) => {

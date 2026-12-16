@@ -259,7 +259,17 @@ test('overlapping reads share one request, return from warehouse renders immedia
   const b=websiteBackend(),c=client(b);await c.store.init();let release,requests=0;
   c.store.readPublicData=async()=>{requests++;await new Promise(resolve=>{release=resolve;});return plain(b.ctx.warehouseData_());};
   const first=c.store.readWarehouse(),second=c.store.readWarehouse();assert.equal(requests,1);release();await Promise.all([first,second]);
-  assert.ok(c.store.data.events.length>0);await c.store.openPublic();assert.equal(requests,1);assert.equal(c.store.inWarehouse,false);assert.equal(c.store.data.events.length,0);assert.equal(c.store.data.drinks[0].stock,0);assert.equal(c.store.revalidateOnStart,true);
+  assert.ok(c.store.data.events.length>0);await c.store.openPublic();assert.equal(requests,1);assert.equal(c.store.inWarehouse,false);assert.equal(c.store.data.events.length,0);assert.equal(c.store.data.drinks[0].stock,0);assert.equal(c.store.revalidateOnStart,false);
+});
+
+test('returning from an older warehouse view still revalidates the public data',async()=>{
+  let now=Date.parse(stamp);
+  const c=client(websiteBackend(),{now:()=>now});
+  await c.store.openWarehouse();
+  now+=30001;
+  await c.store.openPublic();
+  assert.equal(c.store.revalidateOnStart,true);
+  assert.deepEqual(c.store.data.events,[]);
 });
 
 test('new statistics endpoint reads only validated aggregates and keeps the current view unchanged',async()=>{

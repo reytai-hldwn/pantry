@@ -63,6 +63,8 @@ export function fetchGooglePublicData(endpoint, options = {}) {
 }
 
 export function takeEarlyInventoryRead(endpoint, action) {
+  // The async startup script may load after the main application has begun its read.
+  globalThis.pantryInventoryReadBegun = true;
   const early = globalThis.pantryEarlyInventory;
   if (early?.endpoint !== endpoint || early.action !== action) return null;
   delete globalThis.pantryEarlyInventory;
