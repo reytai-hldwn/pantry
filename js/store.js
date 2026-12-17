@@ -6,6 +6,7 @@ import { initialSupplies, prepareSupplyCatalog, supplyAvailability, canonicalSup
 import { recordedBalances } from './inventory-activity.js';
 import { supplyNameKey, supplyLabel } from './supplies.js';
 import { RESTOCK_MODES, hasRecordedStock, isLowStockItem, restockPreferenceMode } from './restock-preferences.js';
+import { validRestockCategoryChange } from './restock-categories.js';
 import { fulfilZeroRestocks } from './empty-stock.js';
 import { WISH_PRODUCT_KINDS, archivedFoodWishId, wishVoterName, wishWarehouseProducts } from './wish-support.js';
 
@@ -98,6 +99,7 @@ export class InventoryStore {
   get supportsGacha() { return this.mode==='demo'; }
   get supportsRestockPreferences() { return this.mode === 'demo'; }
   get restockPreferences() { return this.data.restockPreferences || []; }
+  get categoryRestock() { return this.mode === 'demo' ? { version: 1, items: this.data.restockCategories || [] } : null; }
   get supplies() { return this.data.supplies || initialSupplies(); }
   get supplyEvents() { return this.data.supplyEvents || []; }
 
@@ -404,6 +406,16 @@ export class InventoryStore {
     const entry={kind,itemId,mode,recorder:this.requireRestockRecorder(),updatedAt:new Date().toISOString()},next=structuredClone(this.data);
     next.restockPreferences=[...this.restockPreferences.filter(entry=>entry.kind!==kind||entry.itemId!==itemId),entry];
     await this.save(next);this.restockRecorder.verified=true;return entry;
+  }
+
+  async setRestockCategory(data) {
+    if (!this.categoryRestock || !this.canEdit || !validRestockCategoryChange(data)) throw new Error('請從管理入口選擇有效的補貨類別。');
+    const previous = this.categoryRestock.items.find(item => item.id === data.id);
+    if ((previous?.revision ?? 0) !== data.expectedRevision) throw new Error('這個類別已更新，請重新整理後確認。');
+    const entry = { id: data.id, marked: data.marked, revision: data.expectedRevision + 1, recorder: this.requireRestockRecorder() };
+    await this.save({ ...structuredClone(this.data), restockCategories: [...this.categoryRestock.items.filter(item => item.id !== data.id), entry] });
+    this.restockRecorder.verified = true;
+    return { categoryRestock: this.categoryRestock };
   }
 
   async setZeroStockDecision({kind,itemId,decision,expectedMode}) {

@@ -975,6 +975,21 @@ body[data-view=overview] main{max-width:none;padding:29px 34px 12px}
 .admin-restock-product > span { display: grid; gap: 4px; min-width: 0; }
 .admin-restock-filter { display: flex; align-items: center; gap: 8px; width: fit-content; max-width: 100%; color: #745740; font-size: .82rem; }
 .admin-restock-filter select { width: auto; min-width: 7rem; min-height: 40px; }
+.restock-category-picker { margin-bottom: 12px; }
+.restock-category-picker > summary { cursor: pointer; padding: 7px 0; font-size: .88rem; color: #745740; }
+.restock-category-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  gap: 8px 16px;
+  margin: 4px 0 12px;
+}
+.restock-category-options fieldset { border: 0; min-width: 0; margin: 0; padding: 0; }
+.restock-category-options legend { color: #745740; font-size: .78rem; font-weight: 600; margin-bottom: 4px; }
+.restock-category-options label { min-height: 34px; gap: 6px; }
+.admin-restock-category-list { margin-bottom: 10px; }
+@media (max-width: 660px) {
+  .restock-category-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .admin-restock-flavors { line-height: 1.6; overflow-wrap: anywhere; }
 .snack-inventory-status { margin: 0 0 6px; }
 .purchased-wish-art .snack-product-art { width: 100%; height: 40px; }
@@ -2386,6 +2401,41 @@ function prepareCompanyCatalog(data) {
   if (prepared.caseSizeVersion >= 1) return prepared;
   // Apply the owner's uniform case size once, without changing historical facts.
   return { ...prepared, drinks: prepared.drinks.map((drink) => ({ ...drink, perCase: DEFAULT_CASE_SIZE })), caseSizeVersion: 1 };
+}
+
+
+const RESTOCK_CATEGORY_OPTIONS = [
+  ...CATEGORIES_ORDER.filter(category => category !== '咖啡').map(category => ({
+    id: `drink:${category}`, kind: 'drink', label: category === '其他' ? '其他飲料' : category,
+  })),
+  ...['鋁箔包', '窄瓶鋁箔包', '寶特瓶', '迷你鋁箔包'].map(label => ({
+    id: `drink-pack:${label}`, kind: 'drink', group: 'drink-pack', label,
+  })),
+  ...SNACK_CATEGORIES.map(category => ({
+    id: `snack:${category}`, kind: 'snack', label: category === '太空包' ? '太空包零食' : category,
+  })),
+  { id: 'noodle:杯', kind: 'noodle', label: '杯裝泡麵' },
+  { id: 'noodle:碗', kind: 'noodle', label: '碗裝泡麵' },
+  { id: 'frozen:all', kind: 'frozen', label: '冰品' },
+];
+
+function validRestockCategoryChange({ id, marked, expectedRevision }) {
+  return RESTOCK_CATEGORY_OPTIONS.some(option => option.id === id) && typeof marked === 'boolean' &&
+    Number.isSafeInteger(expectedRevision) && expectedRevision >= 0;
+}
+
+function normalizeRestockCategories(value) {
+  if (value?.version !== 1) return null;
+  if (!Array.isArray(value.items) || value.items.length > RESTOCK_CATEGORY_OPTIONS.length) throw new Error('類別補貨清單格式不正確。');
+  const seen = new Set();
+  const items = value.items.map(item => {
+    if (!item || !validRestockCategoryChange({ ...item, expectedRevision: item.revision }) || item.revision < 1 || seen.has(item.id)) {
+      throw new Error('類別補貨設定格式不正確。');
+    }
+    seen.add(item.id);
+    return { id: item.id, marked: item.marked, revision: item.revision };
+  });
+  return { version: 1, items };
 }
 
 /** Original product pixels, with CSS silhouettes that remove exterior backgrounds and shadows. */
@@ -5178,7 +5228,7 @@ function submitGoogleWebsiteCommand(endpoint, command, options = {}) {
   if (url.protocol !== 'https:' || url.hostname !== 'script.google.com' || url.username || url.password || url.port || url.search || url.hash ||
       !/^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url.pathname)) throw new Error('Google 儲存網址不正確。');
   if (!/^[A-Za-z0-9_-]{20,100}$/.test(command?.requestId || '') ||
-      !['coffee-stocktake', 'coffee-receipt', 'wish', 'wish-purchase', 'vote', 'stocktake', 'arrival', 'new-arrival', 'batch-arrival', 'supply-details', 'drink-name', 'product', 'supply-arrival', 'supply-stocktake', 'supply-expiry-close', 'supply-expiry-set', 'supply-expiry-correction', 'restock-preference', 'zero-stock-decision', 'archive-wish', 'supply-recorder-correction'].includes(command?.operation)) throw new Error('送出資料格式不正確。');
+      !['coffee-stocktake', 'coffee-receipt', 'wish', 'wish-purchase', 'vote', 'stocktake', 'arrival', 'new-arrival', 'batch-arrival', 'supply-details', 'drink-name', 'product', 'supply-arrival', 'supply-stocktake', 'supply-expiry-close', 'supply-expiry-set', 'supply-expiry-correction', 'restock-preference', 'restock-category', 'zero-stock-decision', 'archive-wish', 'supply-recorder-correction'].includes(command?.operation)) throw new Error('送出資料格式不正確。');
   const pageDocument = options.document || globalThis.document;
   const schedule = options.setTimeout || globalThis.setTimeout;
   const cancel = options.clearTimeout || globalThis.clearTimeout;
@@ -5291,7 +5341,7 @@ function submitGoogleWebsiteCommand(endpoint, command, options = {}) {
       form.submit();
       // Restock marks are small writes: start fallback confirmation promptly if
       // the sandbox message/load hint is delayed. Only a committed receipt wins.
-      pollTimer = schedule(poll, options.initialDelay ?? (replyToken&&command.operation!=='restock-preference'?8000:1200));
+      pollTimer = schedule(poll, options.initialDelay ?? (replyToken && !command.operation.startsWith('restock-') ? 8000 : 1200));
     } catch {
       const error = new Error('尚未確認資料是否送出，請保留原內容重試。');
       error.code = 'pending';
@@ -5601,6 +5651,7 @@ function normalizeGooglePublicData(payload, { warehouse = false } = {}) {
     zeroStockVersion: warehouse && payload.websiteEntry?.zeroStockVersion === 1 ? 1 : 0,
     ...(warehouse ? normalizeSupplyWarehouse(payload) : {supplies:[],supplyEvents:[],supplyEntryVersion:0,supplyExpiryVersion:0,supplyExpirySetVersion:0}),
     ...(warehouse ? normalizeRestockPreferences(payload) : {restockPreferences:[],restockPreferenceVersion:0}),
+    categoryRestock: warehouse ? normalizeRestockCategories(payload.categoryRestock) : null,
   };
 }
 
@@ -5986,7 +6037,7 @@ class GoogleInventoryStore {
     const lowItems=items.filter(item=>item.active!==false&&matchesInventoryStockFilter(item,'low',prefs)&&(!['snack','frozen','noodle'].includes(item.kind)||mode(item)==='consider')).map(row).sort((a,b)=>Number(b.mode==='consider')-Number(a.mode==='consider')||a.stock-b.stock);
     const outOfStockItems=items.filter(item=>(item.active!==false||(item.autoArchived===true&&['snack','frozen','noodle'].includes(item.kind)))&&isOutOfStockItem(item)).map(item=>({...row(item),zeroStockPending:prefs.some(entry=>entry.kind===item.kind&&entry.itemId===item.id&&entry.zeroStockPending===true)}));
     const manualSnackItems=restockItems.filter(item=>item.kind==='snack').map(item=>({...item,markedAt:prefs.find(entry=>entry.kind===item.kind&&entry.itemId===item.id).updatedAt}));
-    return {totalDrinks:view.data.drinks.length,pendingWishes:view.data.wishes.filter(item=>item.status==='pending').length,lowItems,outOfStockItems,manualSnackItems,restockItems,activityVersion:1,inventoryTotalsVersion:1,inventoryTotals:inventoryTotals(items),...inventoryActivity(view.data.drinks,view.supplies||[],view.data.events,view.supplyEvents||[]),snapshotAt:view.snapshotAt};
+    return {totalDrinks:view.data.drinks.length,pendingWishes:view.data.wishes.filter(item=>item.status==='pending').length,lowItems,outOfStockItems,manualSnackItems,restockItems,activityVersion:1,inventoryTotalsVersion:1,inventoryTotals:inventoryTotals(items),...inventoryActivity(view.data.drinks,view.supplies||[],view.data.events,view.supplyEvents||[]),snapshotAt:view.snapshotAt,categoryRestock:view.categoryRestock};
   }
 
   async readAdminSummary({force=false}={}) {
@@ -6078,7 +6129,7 @@ class GoogleInventoryStore {
       const hasLegacyCornBalance = snackTotals.some(legacyCornStick) ||
         [...lowItems, ...outOfStockItems, ...marked].some(item => item.kind === 'snack' && legacyCornStick(item));
       this.adminSummary = hasLegacyCornBalance ? this.warehouseSummary(await this.fetchWarehouseSnapshot(force)) :
-        {inventoryTotalsVersion:value.inventoryTotalsVersion===1?1:0,inventoryTotals:totals,totalDrinks:value.totalDrinks,pendingWishes:value.pendingWishes,lowItems,outOfStockItems,manualSnackItems,restockItems:marked,activityVersion:value.activityVersion===1?1:0,recentArrivals,recentCounts,snapshotAt:googleDateField(value.snapshotAt,'摘要時間',true)};
+        {inventoryTotalsVersion:value.inventoryTotalsVersion===1?1:0,inventoryTotals:totals,totalDrinks:value.totalDrinks,pendingWishes:value.pendingWishes,lowItems,outOfStockItems,manualSnackItems,restockItems:marked,activityVersion:value.activityVersion===1?1:0,recentArrivals,recentCounts,snapshotAt:googleDateField(value.snapshotAt,'摘要時間',true),categoryRestock:normalizeRestockCategories(value.categoryRestock)};
       this.adminSummaryReadAt=this.now();
       return this.adminSummary;
     })();
@@ -6167,9 +6218,10 @@ class GoogleInventoryStore {
   }
 
   async sendWebsiteCommand(operation, data, { requestId } = {}) {
-    if (!this.supportsWebsiteEntry) throw new Error('請先更新 Google Apps Script 的 Code.gs，並部署新版本，才能直接在網站送出。');
+    const categoryWrite = operation === 'restock-category';
+    if (!this.supportsWebsiteEntry && !(categoryWrite && this.adminSummary?.categoryRestock)) throw new Error('請先更新 Google Apps Script 的 Code.gs，並部署新版本，才能直接在網站送出。');
     const endpoint = validateGoogleScriptUrl(this.url),fastRestock=this.fastRestockVersion===1;
-    const protectedWrite=['restock-preference','zero-stock-decision'].includes(operation);
+    const protectedWrite=categoryWrite||['restock-preference','zero-stock-decision'].includes(operation);
     // A name is an audited part of the intent; legacy PINs are never retained.
     if(protectedWrite){data={...data};delete data.restockPin;}
     const credential=protectedWrite?this.#restockCredential:null;
@@ -6233,7 +6285,7 @@ class GoogleInventoryStore {
     this.lastWriteNeedsRefresh = false;
     this.stocktakeRefreshPending = false;
     let result;
-    try { result = await this.submitWebsiteCommand(endpoint, { requestId: pending.requestId, operation, data }, { readReceipt: this.readReceipt, messageReceipt:this.fastReceiptVersion===1 }); }
+    try { result = await this.submitWebsiteCommand(endpoint, { requestId: pending.requestId, operation, data }, { readReceipt: this.readReceipt, messageReceipt:categoryWrite||this.fastReceiptVersion===1 }); }
     catch (error) {
       if (['rejected','restock_auth'].includes(error.code)) acknowledge('rejected');
       if(error.code==='restock_auth'){this.restockAuthVersion=2;this.clearRestockName();}
@@ -6246,6 +6298,22 @@ class GoogleInventoryStore {
     this.pendingGoogleReads.clear();
     this.adminSummaryReadAt = -Infinity;
     if (operation==='restock-preference' && this.applyRestockReceipt(data,result,fastRestock)) return result;
+    if (categoryWrite) {
+      try {
+        const categoryRestock = normalizeRestockCategories(result?.categoryRestock);
+        if (result?.operation !== operation || !categoryRestock?.items.some(item => item.id === data.id && item.revision > data.expectedRevision)) throw new Error('類別補貨回執格式不正確。');
+        this.adminSummary = { ...this.adminSummary, categoryRestock };
+        const snapshot = this.warehouseSnapshot;
+        if (snapshot?.writeSequence === this.confirmedWriteSequence - 1) {
+          snapshot.result = { ...snapshot.result, categoryRestock };
+          snapshot.writeSequence = this.confirmedWriteSequence;
+        }
+      } catch {
+        this.warehouseSnapshot = null;
+        try { await this.readAdminSummary({ force: true }); } catch { this.lastWriteNeedsRefresh = true; }
+      }
+      return result;
+    }
     this.warehouseSnapshot=null;
     if (this.applyStocktakeReceipt(operation,data,result,pending.requestId)) { if(operation==='stocktake')this.invalidatePopularity();return result; }
     if (this.applyWishReceipt(operation, data, result, pending.requestId)) return result;
@@ -6456,6 +6524,12 @@ class GoogleInventoryStore {
     return result;
   }
 
+  async setRestockCategory(data) {
+    if (!this.adminSummary?.categoryRestock) throw new Error('請更新原 Google 部署，啟用類別補貨。');
+    if (!validRestockCategoryChange(data)) throw new Error('請選擇有效的補貨類別。');
+    return this.sendWebsiteCommand('restock-category', data);
+  }
+
   applyRestockReceipt(data,result,enabled=this.fastRestockVersion===1) {
     if(!enabled||result?.operation!=='restock-preference')return false;
     if(result?.kind!==data.kind||result.itemId!==data.itemId||result.mode!==data.mode)return false;
@@ -6611,6 +6685,7 @@ class InventoryStore {
   get supportsGacha() { return this.mode==='demo'; }
   get supportsRestockPreferences() { return this.mode === 'demo'; }
   get restockPreferences() { return this.data.restockPreferences || []; }
+  get categoryRestock() { return this.mode === 'demo' ? { version: 1, items: this.data.restockCategories || [] } : null; }
   get supplies() { return this.data.supplies || initialSupplies(); }
   get supplyEvents() { return this.data.supplyEvents || []; }
 
@@ -6917,6 +6992,16 @@ class InventoryStore {
     const entry={kind,itemId,mode,recorder:this.requireRestockRecorder(),updatedAt:new Date().toISOString()},next=structuredClone(this.data);
     next.restockPreferences=[...this.restockPreferences.filter(entry=>entry.kind!==kind||entry.itemId!==itemId),entry];
     await this.save(next);this.restockRecorder.verified=true;return entry;
+  }
+
+  async setRestockCategory(data) {
+    if (!this.categoryRestock || !this.canEdit || !validRestockCategoryChange(data)) throw new Error('請從管理入口選擇有效的補貨類別。');
+    const previous = this.categoryRestock.items.find(item => item.id === data.id);
+    if ((previous?.revision ?? 0) !== data.expectedRevision) throw new Error('這個類別已更新，請重新整理後確認。');
+    const entry = { id: data.id, marked: data.marked, revision: data.expectedRevision + 1, recorder: this.requireRestockRecorder() };
+    await this.save({ ...structuredClone(this.data), restockCategories: [...this.categoryRestock.items.filter(item => item.id !== data.id), entry] });
+    this.restockRecorder.verified = true;
+    return { categoryRestock: this.categoryRestock };
   }
 
   async setZeroStockDecision({kind,itemId,decision,expectedMode}) {
@@ -8176,18 +8261,16 @@ function supplyCountTable(items) {
   return `<div class="panel supply-count-panel"><div class="table-scroll"><table class="count-table supply-count-table"><colgroup><col class="count-name-width"><col class="count-stock-width"><col class="count-number-width"></colgroup><thead><tr><th>品項</th><th>上次紀錄數量</th><th>這次實際盤點</th></tr></thead><tbody>${items.map(item => `<tr data-count-item="${h(item.id)}" data-count-category="${h(item.category||'')}" data-count-product="${h(item.name)}" data-count-label="${h(supplyLabel(item))}"><td class="supply-count-name">${supplyCountCell(item)}</td><td class="supply-count-stock" data-label="上次紀錄數量">${countStockDetails(item, '尚未確認')}</td><td class="supply-count-number" data-label="這次實際盤點"><input class="count-input" type="number" name="${h(item.id)}" data-supply-count min="0" max="999999" step="1" inputmode="numeric" placeholder="未盤點留白" aria-label="${h(supplyLabel(item))}實際剩餘數量"><span class="count-unit">${h(item.unit)}</span></td></tr>`).join('')}</tbody></table></div></div>`;
 }
 
-const restockGroupItems = (name, archived) => supplyItems().filter(item =>
-  item.kind === 'snack' && (item.active === false) === archived &&
-  snackProductKey(item.name) === name);
-const canToggleSnackGroup = items => store.supportsNamedRestock && store.supportsManualRestock && store.supportsSnackRestockFlags &&
-  items.every(item => item.active !== false || item.autoArchived || store.supportsArchivedRestock);
+const restockGroupItems = name => supplyItems().filter(item => item.kind === 'snack' && snackProductKey(item.name) === name);
+const canToggleSnackGroup = (items, checked) => store.supportsNamedRestock && store.supportsManualRestock && store.supportsSnackRestockFlags &&
+  (checked || items.every(item => item.active !== false || item.autoArchived || store.supportsArchivedRestock));
 
-function renderSnackGroupRestock(key, items, archived) {
+function renderSnackGroupRestock(key, items) {
   if (items.length < 2 || !items.some(item => item.flavor)) return '';
   const marked = items.filter(item => needsRestock(item, 'snack')).length;
-  return `<label class="restock-toggle snack-group-restock"><input type="checkbox" data-restock-group="${h(key)}"
-    data-group-archived="${archived}"${marked === items.length ? ' checked' : ''}${marked && marked < items.length ? ' data-mixed="true"' : ''}
-    ${canToggleSnackGroup(items) ? '' : ' disabled'}><span>整組需要補貨</span></label>`;
+  return `<label class="restock-toggle snack-group-restock" title="取消勾選會清除同品名所有口味的補貨標記"><input type="checkbox" data-restock-group="${h(key)}"
+    ${marked ? ' checked' : ''}${marked && marked < items.length ? ' data-mixed="true"' : ''}
+    ${canToggleSnackGroup(items, marked > 0) ? '' : ' disabled'}><span>整組需要補貨</span></label>`;
 }
 
 async function applySnackGroupRestock(intents) {
@@ -8212,13 +8295,14 @@ async function applySnackGroupRestock(intents) {
 }
 
 function toggleSnackRestockGroup(control) {
-  const items = restockGroupItems(control.dataset.restockGroup, control.dataset.groupArchived === 'true');
+  const items = restockGroupItems(control.dataset.restockGroup);
   if (!items.length) return;
+  const marked = items.filter(item => needsRestock(item, 'snack')).length;
   const restoreControl = () => {
-    control.checked = items.every(item => needsRestock(item, 'snack'));
-    control.indeterminate = !control.checked && items.some(item => needsRestock(item, 'snack'));
+    control.checked = marked > 0;
+    control.indeterminate = marked > 0 && marked < items.length;
   };
-  if (busy || !canToggleSnackGroup(items)) { restoreControl(); return; }
+  if (busy || !canToggleSnackGroup(items, marked > 0)) { restoreControl(); return; }
   const mode = control.checked ? 'consider' : 'normal';
   const intents = items.flatMap(item => {
     const expectedMode = preferenceMode('snack', item.id);
@@ -8270,8 +8354,7 @@ function renderSupplyInventory(){
   const history = warehouseSupplyHistory();
   const groups=warehouseKind==='snack'?groupSnackItems(items):null;
   const body = groups ? groups.map(group => {
-    const archived = supplyFilter === 'archived';
-    const groupControl = renderSnackGroupRestock(group.key, restockGroupItems(group.key, archived), archived);
+    const groupControl = renderSnackGroupRestock(group.key, restockGroupItems(group.key));
     return `<tbody class="snack-product-group" data-snack-product="${h(group.name)}">${group.items.map((item, index) =>
       renderSupplyInventoryRow(item, history.get(item.id), { rowspan: group.items.length, showName: index === 0, grouped: true, groupControl })).join('')}</tbody>`;
   }).join('') : `<tbody>${items.map(item => renderSupplyInventoryRow(item, history.get(item.id))).join('')}</tbody>`;
@@ -8932,12 +9015,32 @@ function adminStockList(items, { showArt = false } = {}) {
   return `<ul class="admin-low-list">${rows}</ul>`;
 }
 
+const restockCategoryGroup = option => option.group || option.kind;
+const restockCategoryGroupLabels = { drink: '飲料類別', 'drink-pack': '飲料包裝', snack: '零食類別', noodle: '泡麵包裝', frozen: '冰品' };
+
+function renderRestockCategoryPicker(target, settings) {
+  if (!settings) {
+    target.innerHTML = store.mode === 'google'
+      ? '<p class="subtle">更新原 Google Apps Script 部署後，即可勾選補貨類別。<a class="text-link" href="https://github.com/reytai-hldwn/pantry/blob/main/docs/RESTOCK-NAMES-FLAVORS.md#類別補貨" target="_blank" rel="noopener noreferrer">更新步驟 ↗</a></p>' : '';
+    return;
+  }
+  if (!target.querySelector('details')) {
+    const groups = Object.entries(restockCategoryGroupLabels).map(([key, label]) => {
+      const options = RESTOCK_CATEGORY_OPTIONS.filter(option => restockCategoryGroup(option) === key);
+      return `<fieldset><legend>${h(label)}</legend>${options.map(option => `<label class="restock-toggle"><input type="checkbox" data-restock-category="${h(option.id)}"><span>${h(option.label)}</span></label>`).join('')}</fieldset>`;
+    }).join('');
+    target.innerHTML = `<details class="restock-category-picker"><summary>勾選補貨類別</summary><div class="restock-category-options">${groups}</div></details>`;
+  }
+  const marked = new Set(settings.items.filter(item => item.marked).map(item => item.id));
+  target.querySelectorAll('[data-restock-category]').forEach(input => { input.checked = marked.has(input.dataset.restockCategory); });
+}
+
 function renderAdminRestockList() {
   const panel = $('#admin-restock');
   if (!panel) return;
   const content = panel.querySelector('[data-admin-summary-content]');
   if (!content.querySelector('#admin-restock-kind')) {
-    content.innerHTML = `<label class="admin-restock-filter">品類
+    content.innerHTML = `<div id="admin-restock-categories"></div><label class="admin-restock-filter">品類
       <select id="admin-restock-kind" aria-controls="admin-restock-results">
         <option value="all">全部</option>${adminRestockKinds.map(kind => `<option value="${kind}">${kind === 'drink' ? '飲料' : SUPPLY_KINDS[kind]}</option>`).join('')}
       </select></label><div id="admin-restock-results"></div>`;
@@ -8945,14 +9048,46 @@ function renderAdminRestockList() {
   const filter = content.querySelector('#admin-restock-kind');
   if (filter.value !== adminRestockKind) filter.value = adminRestockKind;
   const rows = adminRestockKind === 'all' ? adminRestockRows : adminRestockRows.filter(row => row.item.kind === adminRestockKind);
-  panel.querySelector('[data-admin-summary-count]').textContent = `${rows.length} 項`;
+  const settings = adminRestockSummary?.categoryRestock;
+  renderRestockCategoryPicker(content.querySelector('#admin-restock-categories'), settings);
+  const categoryRows = RESTOCK_CATEGORY_OPTIONS.filter(option => (adminRestockKind === 'all' || option.kind === adminRestockKind) &&
+    settings?.items.some(item => item.id === option.id && item.marked));
+  const categories = categoryRows.length ? `<ul class="admin-low-list admin-restock-category-list">${categoryRows.map(option =>
+    `<li class="needs-restock" data-restock-category-row="${h(option.id)}"><span><small>類別補貨 · ${h(restockCategoryGroupLabels[restockCategoryGroup(option)])}</small><strong>${h(option.label)}</strong></span></li>`).join('')}</ul>` : '';
+  panel.querySelector('[data-admin-summary-count]').textContent = `${rows.length + categoryRows.length} 項`;
   const results = content.querySelector('#admin-restock-results');
-  results.innerHTML = rows.length ? adminStockList(rows, { showArt: true })
-    : `<p class="subtle">${adminRestockKind === 'all' ? '目前沒有勾選需要補貨的品項。' : '這個品類目前沒有勾選需要補貨的品項。'}</p>`;
-  results.querySelectorAll('.admin-low-list li').forEach((element, index) => {
+  results.innerHTML = categories + (rows.length ? adminStockList(rows, { showArt: true }) : '');
+  if (!rows.length && !categoryRows.length) results.innerHTML = '<p class="subtle">目前沒有勾選的補貨類別或品項。</p>';
+  results.querySelectorAll('.admin-low-list li:not([data-restock-category-row])').forEach((element, index) => {
     const { item, photoCandidates } = rows[index];
     hydratePurchasedWishArt(element, { purchasedProduct: item }, `restock-outline-${index}`, photoCandidates);
   });
+}
+
+async function applyAdminRestockCategory(data) {
+  await store.setRestockCategory(data);
+  const settings = store.mode === 'google' ? store.adminSummary?.categoryRestock : store.categoryRestock;
+  if (view === 'admin' && adminRestockSummary) {
+    adminRestockSummary = { ...adminRestockSummary, categoryRestock: settings };
+    renderAdminRestockList();
+  }
+  if (modal.open) modal.close();
+  const saved = settings?.items.find(item => item.id === data.id)?.marked;
+  googleWriteToast(saved !== data.marked ? '類別補貨已有較新的設定，已顯示最新狀態。' : data.marked ? '已加入補貨類別。' : '已取消類別補貨。');
+}
+
+function toggleAdminRestockCategory(control) {
+  const id = control.dataset.restockCategory, marked = control.checked;
+  const current = adminRestockSummary?.categoryRestock?.items.find(item => item.id === id);
+  control.checked = current?.marked ?? false;
+  if (busy || !adminRestockSummary?.categoryRestock) return;
+  const data = { id, marked, expectedRevision: current?.revision ?? 0 };
+  const intent = { operation: 'restock-category', ...data };
+  if (store.requiresRestockAuth && !store.hasRestockAuthorization) { openRestockAuth(intent); return; }
+  withBusy(async () => {
+    try { await applyAdminRestockCategory(data); }
+    catch (error) { if (error.code === 'restock_auth') openRestockAuth(intent); else throw error; }
+  }, control);
 }
 
 function paintAdminRestock(summary, warehouse) {
@@ -9000,7 +9135,7 @@ async function loadAdminSummary({force=false}={}){
   try{
     const items=[...store.data.drinks.map(item=>({...item,kind:'drink'})),...supplyItems()];
     const modes=item=>({...item,mode:preferenceMode(item.kind,item.id),zeroStockPending:(store.restockPreferences||[]).some(entry=>entry.kind===item.kind&&entry.itemId===item.id&&entry.zeroStockPending===true)});
-    const summary=store.mode==='google'?await store.readAdminSummary({force}):{activityVersion:1,inventoryTotalsVersion:1,inventoryTotals:inventoryTotals(items),...inventoryActivity(store.data.drinks,supplyItems(),store.data.events,store.supplyEvents||[]),restockItems:sortedStock(items.filter(item=>needsRestock(item,item.kind))).map(modes),lowItems:sortedStock(items.filter(item=>item.active!==false&&matchesInventoryStockFilter(item,'low',store.restockPreferences||[]))).map(modes),outOfStockItems:items.filter(item=>(item.active!==false||['snack','frozen','noodle'].includes(item.kind))&&isOutOfStockItem(item)).map(modes)};
+    const summary=store.mode==='google'?await store.readAdminSummary({force}):{activityVersion:1,inventoryTotalsVersion:1,inventoryTotals:inventoryTotals(items),...inventoryActivity(store.data.drinks,supplyItems(),store.data.events,store.supplyEvents||[]),restockItems:sortedStock(items.filter(item=>needsRestock(item,item.kind))).map(modes),lowItems:sortedStock(items.filter(item=>item.active!==false&&matchesInventoryStockFilter(item,'low',store.restockPreferences||[]))).map(modes),outOfStockItems:items.filter(item=>(item.active!==false||['snack','frozen','noodle'].includes(item.kind))&&isOutOfStockItem(item)).map(modes),categoryRestock:store.categoryRestock};
     paint(summary);
     // Use the same private warehouse prefetch to add flavors with verified history.
     const panel = $('#admin-restock');
@@ -9019,7 +9154,7 @@ async function loadAdminSummary({force=false}={}){
   finally{adminSummaryLoading=false;}
 }
 function renderAdmin(){
-  main.innerHTML=heading('PANTRY MANAGEMENT','今天的補給紀錄','先看看最近到貨與各類盤點。入庫、盤點及庫存管理可由功能列進入。')+`<p id="admin-data-status" class="subtle" role="status">正在讀取最新資料…</p>${adminDisclosure('admin-restock','準備補貨','依品類查看已勾選的品項')}${adminDisclosure('admin-low-stock','庫存量少','飲料 10包/瓶/罐以下 · 零食、冰品與泡麵評估餘量少且已勾補貨 · 碳粉無剩餘庫存時，會列在這裡')}<div id="admin-activity" class="admin-activity"><p class="subtle">正在整理近期紀錄…</p></div>`;
+  main.innerHTML=heading('PANTRY MANAGEMENT','今天的補給紀錄','先看看最近到貨與各類盤點。入庫、盤點及庫存管理可由功能列進入。')+`<p id="admin-data-status" class="subtle" role="status">正在讀取最新資料…</p>${adminDisclosure('admin-restock','準備補貨','查看已勾選的品項與補貨類別')}${adminDisclosure('admin-low-stock','庫存量少','飲料 10包/瓶/罐以下 · 零食、冰品與泡麵評估餘量少且已勾補貨 · 碳粉無剩餘庫存時，會列在這裡')}<div id="admin-activity" class="admin-activity"><p class="subtle">正在整理近期紀錄…</p></div>`;
   loadAdminSummary();
 }
 
@@ -9422,6 +9557,11 @@ async function submitForm(form) {
       const {operation,...data}=intent;await store.setZeroStockDecision(data);modalDirty=false;modal.close();render();googleWriteToast('已更新無庫存品項的處理狀態。');return;
     }
     if (intent.operation === 'restock-group') { await applySnackGroupRestock(intent.intents); return; }
+    if (intent.operation === 'restock-category') {
+      const { operation, ...data } = intent;
+      await applyAdminRestockCategory(data);
+      return;
+    }
     const saved=await store.setRestockPreference(intent);
     modalDirty=false;modal.close();render();googleWriteToast(saved.mode!==intent.mode?'設定已有較新的更新，已顯示最新狀態。':intent.mode==='consider'?'已勾選需要補貨，紀錄數量不變。':'已取消補貨勾選，紀錄數量不變。');return;
   }
@@ -9961,6 +10101,10 @@ document.addEventListener('input', (event) => {
   if (supplyForm) updateSupplyArrivalSummary(supplyForm);
 });
 document.addEventListener('change', (event) => {
+  if (view === 'admin' && event.target.matches('[data-restock-category]')) {
+    toggleAdminRestockCategory(event.target);
+    return;
+  }
   if (view === 'admin' && event.target.id === 'admin-restock-kind') {
     const requested = event.target.value;
     if (requested === 'all' || adminRestockKinds.includes(requested)) {

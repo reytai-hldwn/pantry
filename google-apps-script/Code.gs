@@ -299,6 +299,9 @@ var SHEETS = { coffee: 'CoffeeReceipts', catalog: 'Catalog', warehouse: 'Warehou
 var WISH_PURCHASE_HEADER = '願望採購連結';
 var WISH_PURCHASE_KINDS = ['drink', 'snack', 'noodle', 'frozen'];
 var RESTOCK_PREFERENCE_HEADERS = ['事件 ID','Google 收件時間','分類','品項 ID','補貨狀態','操作來源','採計狀態','登記人'];
+var RESTOCK_CATEGORY_SHEET = 'RestockCategories';
+var RESTOCK_CATEGORY_HEADERS = ['事件 ID','Google 收件時間','補貨類別','需要補貨','版本','登記人'];
+var RESTOCK_DRINK_PACKAGES = ['鋁箔包','窄瓶鋁箔包','寶特瓶','迷你鋁箔包'];
 var FROZEN_UNITS = ['支','杯','盒','包','個','桶'];
 function supplyUnits_(kind) { return kind==='frozen'?FROZEN_UNITS:kind==='snack'?SNACK_UNITS:kind==='noodle'?['杯','碗']:kind==='toner'?['盒']:[]; }
 var SNACK_CATEGORIES = ['太空包','巧克力','甜/鹹餅乾','健康零食','蛋白質零食','其他鹹食','其他甜食'];
@@ -520,7 +523,7 @@ function websiteCanonical_(value) {
 }
 
 // Restock changes require a recorded name; legacy PIN properties are no longer used.
-function restockProtectedOperation_(operation) { return operation==='restock-preference'||operation==='zero-stock-decision'; }
+function restockProtectedOperation_(operation) { return operation==='restock-preference'||operation==='zero-stock-decision'||operation==='restock-category'; }
 function validateRestockAuth_(data) {
   try {
     var name=websiteText_(data.recorder,'姓名',80,true);
@@ -619,8 +622,8 @@ function submitWebsiteRequest_(request) {
         var key=coffeePackageKey_(effects.result.receipt);
         effects.result.stocktake={version:1,kind:'coffee',entries:coffeeReceipts_(ss).filter(function(row){return coffeePackageKey_(row)===key;}),snapshotAt:new Date().toISOString()};
       }
-    } else if (effects.recorderCorrections) {
-      // Recorder corrections have no stock or generated inventory changes.
+    } else if (effects.recorderCorrections || effects.restockCategory) {
+      // These entries have no generated inventory views to rebuild.
     } else if (effects.batch) {
       if(effects.batch.some(function(child){return !!child.supplyHistory;}))renderSupplyWarehouse_(ss);
       if(effects.batch.some(function(child){return !!child.history;})){var inventory=computeInventory_(catalog_(ss),historyEvents_(ss));renderWarehouse_(ss,inventory);if(effects.batch.some(function(child){return child.restore&&child.restore.some(function(item){return item.kind==='drink';});}))renderArchive_(ss,inventory);PropertiesService.getScriptProperties().setProperty('HOLDWIN_PUBLIC_UPDATED_AT',new Date().toISOString());}
@@ -727,6 +730,14 @@ function prepareWebsiteRequest_(ss, request, stamp, context) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw websiteInputError_('送出資料格式不正確。');
   var operation = request.operation, effects = { operation: operation, result: { operation: operation } };
   if(restockProtectedOperation_(operation)){effects.result.recorder=validateRestockAuth_(data);effects.result.restockAuthVersion=2;}
+  if (operation === 'restock-category') {
+    if (!validRestockCategory_(data.id) || typeof data.marked !== 'boolean' ||
+        !Number.isSafeInteger(data.expectedRevision) || data.expectedRevision < 0) throw websiteInputError_('請選擇有效的補貨類別。');
+    var current = restockCategoryState_(ss).items.filter(function (item) { return item.id === data.id; })[0];
+    if ((current ? current.revision : 0) !== data.expectedRevision) throw websiteInputError_('這個類別已更新，請重新整理後確認。');
+    effects.restockCategory = ['website:' + request.requestId, stamp, data.id, data.marked, data.expectedRevision + 1, sheetText_(effects.result.recorder)];
+    return effects;
+  }
   var catalog = ['coffee-stocktake','coffee-receipt','wish','vote','wish-purchase','batch-arrival','snack-catalog-batch'].indexOf(operation) >= 0 || String(operation).indexOf('supply-') === 0 || (operation==='restock-preference'&&data.kind!=='drink') ? [] : catalog_(ss);
   function activeDrink(id,restore) {
     var found = catalog.filter(function(drink){return drink.id===id&&(drink.active||restore===true);})[0];
@@ -1038,6 +1049,20 @@ function websiteAppendMissing_(sheet, rows) {
 }
 
 function applyWebsiteRequest_(ss, effects, context) {
+  if (effects.restockCategory) {
+    var entry = effects.restockCategory;
+    var state = restockCategoryState_(ss);
+    if (!state.rows.some(function (row) { return row[0] === entry[0]; })) {
+      var current = state.items.filter(function (item) { return item.id === entry[2]; })[0];
+      if ((current ? current.revision : 0) !== entry[4] - 1) throw websiteInputError_('這個類別已更新，請重新整理後確認。');
+      var sheet = state.sheet && state.sheet.getLastRow() > 0 ? state.sheet : ensureSheet_(ss, RESTOCK_CATEGORY_SHEET, RESTOCK_CATEGORY_HEADERS);
+      sheet.getRange(sheet.getLastRow() + 1, 1, 1, entry.length).setValues([entry]);
+      state.items = state.items.filter(function (item) { return item.id !== entry[2]; });
+      state.items.push({id: entry[2], marked: entry[3], revision: entry[4]});
+    }
+    effects.result.categoryRestock = {version: 1, items: state.items};
+    return;
+  }
   if (effects.wishPurchase) {
     var wish = applyWishPurchase_(ss, effects.wishPurchase);
     var summary = voteSummary_(ss);
@@ -1354,6 +1379,38 @@ function cachedInventoryRead_(kind,force,build,seconds) {
 
 function adminSummaryData_(force) { return cachedInventoryRead_('admin',force,buildAdminSummary_,15); }
 
+function validRestockCategory_(id) {
+  if (typeof id !== 'string') return false;
+  var parts = id.split(':'), kind = parts[0], category = parts[1];
+  if (parts.length !== 2) return false;
+  if (kind === 'drink') return category !== '咖啡' && PRODUCT_CATEGORIES.indexOf(category) >= 0;
+  if (kind === 'drink-pack') return RESTOCK_DRINK_PACKAGES.indexOf(category) >= 0;
+  if (kind === 'snack') return SNACK_CATEGORIES.indexOf(category) >= 0;
+  if (kind === 'noodle') return supplyUnits_('noodle').indexOf(category) >= 0;
+  return kind === 'frozen' && category === 'all';
+}
+
+function restockCategoryState_(ss) {
+  var sheet = ss.getSheetByName(RESTOCK_CATEGORY_SHEET), lastRow = sheet ? sheet.getLastRow() : 0;
+  if (!lastRow) return {sheet: sheet, rows: [], items: []};
+  var columns = RESTOCK_CATEGORY_HEADERS.length;
+  var headers = sheet.getRange(1, 1, 1, columns).getValues()[0];
+  if (!RESTOCK_CATEGORY_HEADERS.every(function (label, index) { return label === headers[index]; })) {
+    throw websiteInputError_('類別補貨工作表格式已變更，請先確認。');
+  }
+  var rows = lastRow > 1 ? sheet.getRange(2, 1, lastRow - 1, columns).getValues() : [];
+  var latest = Object.create(null);
+  rows.forEach(function (row) {
+    if (row.every(function (cell) { return cell === ''; })) return;
+    var id = row[2], marked = row[3], revision = row[4];
+    if (!validRestockCategory_(id) || typeof marked !== 'boolean' || !Number.isSafeInteger(revision) || revision < 1) {
+      throw websiteInputError_('類別補貨紀錄格式不正確，請先確認。');
+    }
+    if (!latest[id] || revision > latest[id].revision) latest[id] = {id: id, marked: marked, revision: revision};
+  });
+  return {sheet: sheet, rows: rows, items: Object.keys(latest).map(function (id) { return latest[id]; })};
+}
+
 function inventoryTotals_(items) {
   return ['drink','snack','frozen','noodle','toner'].map(function(kind){
     var group=items.filter(function(item){return item.kind===kind;});
@@ -1376,7 +1433,7 @@ function buildAdminSummary_() {
   var manualSnackItems=restockItems.filter(function(item){return item.kind==='snack';}).map(function(item){var preference=preferences.filter(function(entry){return entry.kind==='snack'&&entry.itemId===item.id;})[0];return Object.assign({},item,{markedAt:preference.updatedAt});});
   var rows=events.concat(supplyEvents).filter(function(event){return event.accepted!==false&&['count','restock'].indexOf(event.type)>=0;}).map(function(event){var item=items.filter(function(item){return item.id===(event.drinkId||event.supplyId);})[0];return item?{id:event.id,itemId:item.id,kind:item.kind,name:item.name,flavor:item.flavor||'',unit:event.unit||item.unit,quantity:event.quantity,createdAt:event.createdAt,type:event.type}:null;}).filter(Boolean).sort(function(a,b){return Date.parse(b.createdAt)-Date.parse(a.createdAt);});
   var recentCounts=['drink','snack','frozen','noodle','toner'].map(function(kind){var counts=rows.filter(function(event){return event.kind===kind&&event.type==='count';}),stamp=counts.length?counts[0].createdAt:null;return {kind:kind,countedAt:stamp,items:counts.filter(function(event){return event.createdAt===stamp;}).slice(0,1000)};});
-  return {ok:true,version:1,performanceVersion:1,zeroStockVersion:1,restockAuthVersion:2,snapshotAt:snapshotAt,activityVersion:1,inventoryTotalsVersion:1,inventoryTotals:inventoryTotals_(items),totalDrinks:catalog.length,pendingWishes:wishRows_(ss).filter(function(wish){return wish.status==='pending';}).length,restockItems:restockItems,lowItems:lowItems,outOfStockItems:outOfStockItems,manualSnackItems:manualSnackItems,recentArrivals:rows.filter(function(event){return event.type==='restock';}).slice(0,12),recentCounts:recentCounts};
+  return {ok:true,version:1,performanceVersion:1,zeroStockVersion:1,restockAuthVersion:2,snapshotAt:snapshotAt,activityVersion:1,inventoryTotalsVersion:1,inventoryTotals:inventoryTotals_(items),totalDrinks:catalog.length,pendingWishes:wishRows_(ss).filter(function(wish){return wish.status==='pending';}).length,restockItems:restockItems,lowItems:lowItems,outOfStockItems:outOfStockItems,manualSnackItems:manualSnackItems,recentArrivals:rows.filter(function(event){return event.type==='restock';}).slice(0,12),recentCounts:recentCounts,categoryRestock:{version:1,items:restockCategoryState_(ss).items}};
 }
 
 function popularityData_() {
@@ -1566,6 +1623,7 @@ function buildWarehouseData_() {
   result.supplies = supplyInventory_(supplyCatalog_(ss), result.supplyEvents);
   result.restockPreferenceEntry = {version:1,snackManualVersion:1,manualAllVersion:1,archivedVersion:1,fastVersion:1};
   result.restockPreferences = restockPreferences_(ss);
+  result.categoryRestock = {version: 1, items: restockCategoryState_(ss).items};
   return result;
 }
 

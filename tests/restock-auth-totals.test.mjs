@@ -2,10 +2,51 @@ import test from 'node:test';import assert from 'node:assert/strict';import {ran
 import {websiteBackend} from './helpers/google-website.mjs';
 import {GoogleInventoryStore} from '../js/google-store.js';
 import {inventoryTotals,normalizeInventoryTotals} from '../js/inventory-activity.js';
+import {RESTOCK_CATEGORY_OPTIONS} from '../js/restock-categories.js';
 const code='8642',plain=x=>JSON.parse(JSON.stringify(x)),intent={kind:'drink',itemId:'milk',mode:'consider',expectedMode:'normal'};
 const storage=()=>{const values=new Map();return {values,getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};};
 const domain=b=>plain({catalog:b.sheets.Catalog.rows,history:b.sheets.History.rows,supplies:b.sheets.SupplyCatalog?.rows,supplyHistory:b.sheets.SupplyHistory?.rows,prefs:b.sheets.RestockPreferences?.rows});
 function client(b,extra={}){const disk=storage(),pending=storage(),reads=[],posts=[];let now=0;const store=new GoogleInventoryStore({googleScriptUrl:'https://script.google.com/macros/s/PIN_TEST/exec'},{publicStorage:disk,pendingStorage:pending,now:()=>now,readPublicData:async(_url,opts)=>{reads.push(opts.action);return plain(opts.action==='warehouse'?b.ctx.warehouseData_():opts.action==='admin'?b.ctx.adminSummaryData_():b.ctx.publicData_());},submitWebsiteCommand:async(_url,command)=>{posts.push(command);const receipt=b.send(command.operation,command.data,command.requestId);if(receipt.state==='rejected'){const error=new Error(receipt.message);error.code=receipt.errorCode;throw error;}return receipt.result;},...extra});return {store,disk,pending,reads,posts,setNow:value=>{now=value;}};}
+
+test('category restocks share the admin list, retain independent item flags, and validate stale revisions', async () => {
+  const b = websiteBackend();
+  const c = client(b);
+  assert.deepEqual((await c.store.readAdminSummary()).categoryRestock, { version: 1, items: [] });
+  assert.equal(b.sheets.RestockCategories, undefined);
+  assert.ok(RESTOCK_CATEGORY_OPTIONS.every(option => b.ctx.validRestockCategory_(option.id)));
+  const category = { id: 'drink-pack:迷你鋁箔包', marked: true, expectedRevision: 0 };
+  await assert.rejects(c.store.setRestockCategory(category), error => error.code === 'restock_auth');
+  c.store.setRestockName('登記人');
+  const before = domain(b);
+  await c.store.setRestockCategory(category);
+  await c.store.setRestockCategory({ id: 'drink:茶飲', marked: true, expectedRevision: 0 });
+  assert.deepEqual(domain(b), before);
+  assert.deepEqual(c.reads, ['admin']);
+  assert.equal(b.sheets.RestockCategories.rows[1][5], '登記人');
+  assert.equal(b.ctx.publicData_().categoryRestock, undefined);
+  assert.equal(b.send('restock-category', { ...category, recorder: '另一位登記人', id: 'drink-pack:不存在' }).state, 'rejected');
+  assert.equal(b.send('restock-category', { ...category, recorder: '另一位登記人', marked: false }).state, 'rejected');
+  assert.equal(b.send('arrival', { drinkId: 'tea', cases: 0, loose: 6, recorder: '到貨登記人' }).state, 'accepted');
+  const fromWarehouse = client(b);
+  await fromWarehouse.store.openWarehouse();
+  assert.equal((await fromWarehouse.store.readAdminSummary()).categoryRestock.items.filter(item => item.marked).length, 2);
+  await c.store.setRestockCategory({ ...category, marked: false, expectedRevision: 1 });
+  assert.deepEqual(c.store.adminSummary.categoryRestock.items.filter(item => item.marked).map(item => item.id), ['drink:茶飲']);
+});
+
+test('recovery after a recorded category change does not duplicate the row or overwrite a later decision', () => {
+  const b = websiteBackend(), requestId = 'category-restock-retry-test-01';
+  const request = { id: 'noodle:杯', marked: true, expectedRevision: 0, recorder: '同事' };
+  const setter = b.ctx.invalidateInventoryReadCache_;
+  b.ctx.invalidateInventoryReadCache_ = () => { throw new Error('interrupted after saving'); };
+  assert.throws(() => b.send('restock-category', request, requestId), /interrupted/);
+  b.ctx.invalidateInventoryReadCache_ = setter;
+  assert.equal(b.send('restock-category', { ...request, marked: false, expectedRevision: 1 }).state, 'accepted');
+  const recovered = b.send('restock-category', request, requestId);
+  assert.equal(recovered.state, 'accepted');
+  assert.deepEqual(recovered.result.categoryRestock.items, [{ id: 'noodle:杯', marked: false, revision: 2 }]);
+  assert.equal(b.sheets.RestockCategories.rows.length, 3);
+});
 
 test('names protect marking/canceling and zero-stock decisions before catalog reads; legacy PIN properties are ignored',()=>{
  const b=websiteBackend({defaultRecorder:null});b.ctx.ensureSupplyStorage_(b.ss);b.props.set('HOLDWIN_RESTOCK_PIN',code);const before=domain(b),catalog=b.ctx.catalog_;b.ctx.catalog_=()=>{throw Error('must record name before reads');};

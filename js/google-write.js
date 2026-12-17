@@ -5,7 +5,7 @@ export function submitGoogleWebsiteCommand(endpoint, command, options = {}) {
   if (url.protocol !== 'https:' || url.hostname !== 'script.google.com' || url.username || url.password || url.port || url.search || url.hash ||
       !/^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url.pathname)) throw new Error('Google 儲存網址不正確。');
   if (!/^[A-Za-z0-9_-]{20,100}$/.test(command?.requestId || '') ||
-      !['coffee-stocktake', 'coffee-receipt', 'wish', 'wish-purchase', 'vote', 'stocktake', 'arrival', 'new-arrival', 'batch-arrival', 'supply-details', 'drink-name', 'product', 'supply-arrival', 'supply-stocktake', 'supply-expiry-close', 'supply-expiry-set', 'supply-expiry-correction', 'restock-preference', 'zero-stock-decision', 'archive-wish', 'supply-recorder-correction'].includes(command?.operation)) throw new Error('送出資料格式不正確。');
+      !['coffee-stocktake', 'coffee-receipt', 'wish', 'wish-purchase', 'vote', 'stocktake', 'arrival', 'new-arrival', 'batch-arrival', 'supply-details', 'drink-name', 'product', 'supply-arrival', 'supply-stocktake', 'supply-expiry-close', 'supply-expiry-set', 'supply-expiry-correction', 'restock-preference', 'restock-category', 'zero-stock-decision', 'archive-wish', 'supply-recorder-correction'].includes(command?.operation)) throw new Error('送出資料格式不正確。');
   const pageDocument = options.document || globalThis.document;
   const schedule = options.setTimeout || globalThis.setTimeout;
   const cancel = options.clearTimeout || globalThis.clearTimeout;
@@ -118,7 +118,7 @@ export function submitGoogleWebsiteCommand(endpoint, command, options = {}) {
       form.submit();
       // Restock marks are small writes: start fallback confirmation promptly if
       // the sandbox message/load hint is delayed. Only a committed receipt wins.
-      pollTimer = schedule(poll, options.initialDelay ?? (replyToken&&command.operation!=='restock-preference'?8000:1200));
+      pollTimer = schedule(poll, options.initialDelay ?? (replyToken && !command.operation.startsWith('restock-') ? 8000 : 1200));
     } catch {
       const error = new Error('尚未確認資料是否送出，請保留原內容重試。');
       error.code = 'pending';

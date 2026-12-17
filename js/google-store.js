@@ -5,6 +5,7 @@ import { blankData, getWeeklyPopularity, safeUrl } from './domain.js';
 import { submitGoogleWebsiteCommand } from './google-write.js';
 import { normalizeSupplyWarehouse, canonicalSupplyName, canonicalSupplyUnit, canonicalSnackCategory, isCornStick, CORN_STICK_REQUEST_PREFIX, SNACK_CATEGORIES, SNACK_UNITS, supplyUnits, supplyNeedsExpiry, validSupplyExpiry } from './supplies.js';
 import { isLowStockItem, isOutOfStockItem, inventoryLowThreshold, matchesInventoryStockFilter, normalizeRestockPreferences, restockThreshold } from './restock-preferences.js';
+import { normalizeRestockCategories, validRestockCategoryChange } from './restock-categories.js';
 import { inventoryActivity, inventoryTotals, normalizeInventoryTotals } from './inventory-activity.js';
 import { archivedFoodWishId, wishVoterName, WISH_PRODUCT_KINDS } from './wish-support.js';
 import { fetchGooglePublicData, validateGoogleScriptUrl, takeEarlyInventoryRead } from './google-read.js';
@@ -237,6 +238,7 @@ export function normalizeGooglePublicData(payload, { warehouse = false } = {}) {
     zeroStockVersion: warehouse && payload.websiteEntry?.zeroStockVersion === 1 ? 1 : 0,
     ...(warehouse ? normalizeSupplyWarehouse(payload) : {supplies:[],supplyEvents:[],supplyEntryVersion:0,supplyExpiryVersion:0,supplyExpirySetVersion:0}),
     ...(warehouse ? normalizeRestockPreferences(payload) : {restockPreferences:[],restockPreferenceVersion:0}),
+    categoryRestock: warehouse ? normalizeRestockCategories(payload.categoryRestock) : null,
   };
 }
 
@@ -622,7 +624,7 @@ export class GoogleInventoryStore {
     const lowItems=items.filter(item=>item.active!==false&&matchesInventoryStockFilter(item,'low',prefs)&&(!['snack','frozen','noodle'].includes(item.kind)||mode(item)==='consider')).map(row).sort((a,b)=>Number(b.mode==='consider')-Number(a.mode==='consider')||a.stock-b.stock);
     const outOfStockItems=items.filter(item=>(item.active!==false||(item.autoArchived===true&&['snack','frozen','noodle'].includes(item.kind)))&&isOutOfStockItem(item)).map(item=>({...row(item),zeroStockPending:prefs.some(entry=>entry.kind===item.kind&&entry.itemId===item.id&&entry.zeroStockPending===true)}));
     const manualSnackItems=restockItems.filter(item=>item.kind==='snack').map(item=>({...item,markedAt:prefs.find(entry=>entry.kind===item.kind&&entry.itemId===item.id).updatedAt}));
-    return {totalDrinks:view.data.drinks.length,pendingWishes:view.data.wishes.filter(item=>item.status==='pending').length,lowItems,outOfStockItems,manualSnackItems,restockItems,activityVersion:1,inventoryTotalsVersion:1,inventoryTotals:inventoryTotals(items),...inventoryActivity(view.data.drinks,view.supplies||[],view.data.events,view.supplyEvents||[]),snapshotAt:view.snapshotAt};
+    return {totalDrinks:view.data.drinks.length,pendingWishes:view.data.wishes.filter(item=>item.status==='pending').length,lowItems,outOfStockItems,manualSnackItems,restockItems,activityVersion:1,inventoryTotalsVersion:1,inventoryTotals:inventoryTotals(items),...inventoryActivity(view.data.drinks,view.supplies||[],view.data.events,view.supplyEvents||[]),snapshotAt:view.snapshotAt,categoryRestock:view.categoryRestock};
   }
 
   async readAdminSummary({force=false}={}) {
@@ -714,7 +716,7 @@ export class GoogleInventoryStore {
       const hasLegacyCornBalance = snackTotals.some(legacyCornStick) ||
         [...lowItems, ...outOfStockItems, ...marked].some(item => item.kind === 'snack' && legacyCornStick(item));
       this.adminSummary = hasLegacyCornBalance ? this.warehouseSummary(await this.fetchWarehouseSnapshot(force)) :
-        {inventoryTotalsVersion:value.inventoryTotalsVersion===1?1:0,inventoryTotals:totals,totalDrinks:value.totalDrinks,pendingWishes:value.pendingWishes,lowItems,outOfStockItems,manualSnackItems,restockItems:marked,activityVersion:value.activityVersion===1?1:0,recentArrivals,recentCounts,snapshotAt:googleDateField(value.snapshotAt,'摘要時間',true)};
+        {inventoryTotalsVersion:value.inventoryTotalsVersion===1?1:0,inventoryTotals:totals,totalDrinks:value.totalDrinks,pendingWishes:value.pendingWishes,lowItems,outOfStockItems,manualSnackItems,restockItems:marked,activityVersion:value.activityVersion===1?1:0,recentArrivals,recentCounts,snapshotAt:googleDateField(value.snapshotAt,'摘要時間',true),categoryRestock:normalizeRestockCategories(value.categoryRestock)};
       this.adminSummaryReadAt=this.now();
       return this.adminSummary;
     })();
@@ -803,9 +805,10 @@ export class GoogleInventoryStore {
   }
 
   async sendWebsiteCommand(operation, data, { requestId } = {}) {
-    if (!this.supportsWebsiteEntry) throw new Error('請先更新 Google Apps Script 的 Code.gs，並部署新版本，才能直接在網站送出。');
+    const categoryWrite = operation === 'restock-category';
+    if (!this.supportsWebsiteEntry && !(categoryWrite && this.adminSummary?.categoryRestock)) throw new Error('請先更新 Google Apps Script 的 Code.gs，並部署新版本，才能直接在網站送出。');
     const endpoint = validateGoogleScriptUrl(this.url),fastRestock=this.fastRestockVersion===1;
-    const protectedWrite=['restock-preference','zero-stock-decision'].includes(operation);
+    const protectedWrite=categoryWrite||['restock-preference','zero-stock-decision'].includes(operation);
     // A name is an audited part of the intent; legacy PINs are never retained.
     if(protectedWrite){data={...data};delete data.restockPin;}
     const credential=protectedWrite?this.#restockCredential:null;
@@ -869,7 +872,7 @@ export class GoogleInventoryStore {
     this.lastWriteNeedsRefresh = false;
     this.stocktakeRefreshPending = false;
     let result;
-    try { result = await this.submitWebsiteCommand(endpoint, { requestId: pending.requestId, operation, data }, { readReceipt: this.readReceipt, messageReceipt:this.fastReceiptVersion===1 }); }
+    try { result = await this.submitWebsiteCommand(endpoint, { requestId: pending.requestId, operation, data }, { readReceipt: this.readReceipt, messageReceipt:categoryWrite||this.fastReceiptVersion===1 }); }
     catch (error) {
       if (['rejected','restock_auth'].includes(error.code)) acknowledge('rejected');
       if(error.code==='restock_auth'){this.restockAuthVersion=2;this.clearRestockName();}
@@ -882,6 +885,22 @@ export class GoogleInventoryStore {
     this.pendingGoogleReads.clear();
     this.adminSummaryReadAt = -Infinity;
     if (operation==='restock-preference' && this.applyRestockReceipt(data,result,fastRestock)) return result;
+    if (categoryWrite) {
+      try {
+        const categoryRestock = normalizeRestockCategories(result?.categoryRestock);
+        if (result?.operation !== operation || !categoryRestock?.items.some(item => item.id === data.id && item.revision > data.expectedRevision)) throw new Error('類別補貨回執格式不正確。');
+        this.adminSummary = { ...this.adminSummary, categoryRestock };
+        const snapshot = this.warehouseSnapshot;
+        if (snapshot?.writeSequence === this.confirmedWriteSequence - 1) {
+          snapshot.result = { ...snapshot.result, categoryRestock };
+          snapshot.writeSequence = this.confirmedWriteSequence;
+        }
+      } catch {
+        this.warehouseSnapshot = null;
+        try { await this.readAdminSummary({ force: true }); } catch { this.lastWriteNeedsRefresh = true; }
+      }
+      return result;
+    }
     this.warehouseSnapshot=null;
     if (this.applyStocktakeReceipt(operation,data,result,pending.requestId)) { if(operation==='stocktake')this.invalidatePopularity();return result; }
     if (this.applyWishReceipt(operation, data, result, pending.requestId)) return result;
@@ -1090,6 +1109,12 @@ export class GoogleInventoryStore {
     if(!this.supportsRestockPreferences)throw new Error('請先更新 Apps Script 部署，才能儲存暫不補貨設定。');
     const result=await this.sendWebsiteCommand('restock-preference',data);
     return result;
+  }
+
+  async setRestockCategory(data) {
+    if (!this.adminSummary?.categoryRestock) throw new Error('請更新原 Google 部署，啟用類別補貨。');
+    if (!validRestockCategoryChange(data)) throw new Error('請選擇有效的補貨類別。');
+    return this.sendWebsiteCommand('restock-category', data);
   }
 
   applyRestockReceipt(data,result,enabled=this.fastRestockVersion===1) {

@@ -12,7 +12,7 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const base=`http://127.0.0.1:${server.address().port}`,endpoint='https://script.google.com/macros/s/NAMED_FLAVORS_TEST/exec',browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
 try{for(const width of [1440,390]){
  const b=websiteBackend(),name='宴麥森林綜合纖脆燕麥棒',errors=[],posts=[];b.ctx.ensureSupplyStorage_(b.ss);
- b.sheets.SupplyCatalog.rows.push(['almond',name,'snack','條',true,'健康零食','杏仁芝麻'],['chocolate',name,'snack','條',true,'健康零食','巧克力風味']);
+ b.sheets.SupplyCatalog.rows.push(['almond',name,'snack','條',true,'健康零食','杏仁芝麻'],['chocolate',name,'snack','條',true,'健康零食','巧克力風味'],['old-flavor',name,'snack','條',false,'健康零食','歷史口味']);
  b.send('supply-stocktake',{entries:[{supplyId:'almond',quantity:4},{supplyId:'chocolate',quantity:4}],recorder:'測試'});
  const connect=async(legacy=false)=>{const context=await browser.newContext({viewport:{width,height:1000},reducedMotion:'reduce'}),page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
   await page.route('**/config.js*',r=>r.fulfill({contentType:'application/javascript',body:`window.DRINKS_CONFIG=${JSON.stringify({provider:'google',googleScriptUrl:endpoint})};`}));
@@ -28,6 +28,16 @@ try{for(const width of [1440,390]){
  await page.locator('#navigation [data-view=restock]').click();await page.locator('.restock-kind-tabs a[href="#restock-snack"]').click();await page.locator('[data-action=batch-arrival]').click();await page.locator('#batch-arrival-form [name=recorder]').fill('批次同事');await page.locator('[data-batch-item]').selectOption('chocolate');await page.locator('[data-batch-quantity]').fill('3');await page.locator('#batch-arrival-form button[type=submit]').click();await page.waitForSelector('dialog[open]',{state:'hidden'});await page.waitForFunction(()=>!document.querySelector('iframe[name^=holdwin_write_]'));
  await page.locator('#navigation [data-view=products]').click();await page.waitForSelector('#supply-search');await page.locator('#supply-search').fill(name);await marked('chocolate',false);assert.match(await row('chocolate').locator('.stock-value').innerText(),/7/);
  await page.locator('#supply-search').fill('巧克力風味');assert.equal(await page.locator('[data-supply-id]').count(),1);assert.equal(await page.locator('.supply-col-name strong').innerText(),name);assert.equal(await row('almond').count(),0);assert.equal(await row('chocolate').count(),1);
+ for (const itemId of ['almond','old-flavor']) assert.equal(b.send('restock-preference',{kind:'snack',itemId,mode:'consider',expectedMode:'normal'}).state,'accepted');
+ await page.evaluate(()=>document.querySelector('#refresh-button').click());
+ await page.waitForFunction(()=>document.querySelector('[data-restock-group]')?.indeterminate);
+ const group = page.locator('[data-restock-group]');
+ assert.equal(await group.isChecked(),true);
+ const groupStart = posts.length;
+ await group.click();
+ await page.waitForFunction(()=>document.querySelector('#toast')?.textContent.includes('已更新整組'));
+ assert.deepEqual(posts.slice(groupStart).map(({data})=>[data.itemId,data.mode]).sort(),[['almond','normal'],['old-flavor','normal']]);
+ assert.equal(await group.isChecked(),false);
  const old=await connect(true);await old.page.goto(base+'/#products');await old.page.waitForSelector('[data-action=warehouse-kind][data-id=snack]');await old.page.locator('[data-action=warehouse-kind][data-id=snack]').click();assert.equal(await old.page.locator('[data-restock-toggle]').first().isDisabled(),true);assert.match(await old.page.locator('.restock-preference-upgrade').innerText(),/姓名/);await old.context.close();
  assert.deepEqual(errors,[]);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await context.close();console.log(`PASS ${width}: grouped flavor rows, independent actions and search, required name and audit, remembered actor, auto-clear after quick and batch arrivals, old-deployment notice.`);
 }}finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
