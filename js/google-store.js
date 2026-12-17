@@ -3,7 +3,7 @@ import { coffeeReceiptInput, normalizeCoffeeReceipts, coffeeKey } from './coffee
 import { CATEGORIES_ORDER, canonicalDrinkCategory, canonicalDrinkName, canonicalDrinkPackaging, canonicalDrinkUnit } from './catalog.js';
 import { blankData, getWeeklyPopularity, safeUrl } from './domain.js';
 import { submitGoogleWebsiteCommand } from './google-write.js';
-import { normalizeSupplyWarehouse, canonicalSupplyUnit, canonicalSnackCategory, isCornStick, CORN_STICK_REQUEST_PREFIX, SNACK_CATEGORIES, SNACK_UNITS, supplyUnits, supplyNeedsExpiry, validSupplyExpiry } from './supplies.js';
+import { normalizeSupplyWarehouse, canonicalSupplyName, canonicalSupplyUnit, canonicalSnackCategory, isCornStick, CORN_STICK_REQUEST_PREFIX, SNACK_CATEGORIES, SNACK_UNITS, supplyUnits, supplyNeedsExpiry, validSupplyExpiry } from './supplies.js';
 import { isLowStockItem, isOutOfStockItem, inventoryLowThreshold, matchesInventoryStockFilter, normalizeRestockPreferences, restockThreshold } from './restock-preferences.js';
 import { inventoryActivity, inventoryTotals, normalizeInventoryTotals } from './inventory-activity.js';
 import { archivedFoodWishId, wishVoterName, WISH_PRODUCT_KINDS } from './wish-support.js';
@@ -261,7 +261,8 @@ function normalizeGooglePopularity(payload) {
 
 function adminItemIdentity(row) {
   const name = textField(row.name, '品項名稱', 80);
-  return row.kind === 'drink' ? { name:canonicalDrinkName(name), unit:canonicalDrinkUnit(row.unit,name) } : { name, unit:row.unit };
+  return row.kind === 'drink' ? { name:canonicalDrinkName(name), unit:canonicalDrinkUnit(row.unit,name) } :
+    { name:canonicalSupplyName(row.kind, row.itemId || row.id, name), unit:row.unit };
 }
 
 export class GoogleInventoryStore {

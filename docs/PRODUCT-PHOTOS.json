@@ -824,6 +824,42 @@
       "source": "https://tw.buy.yahoo.com/gdsale/gdsale.asp?gdid=p0830266553785",
       "imageUrl": "https://img.yec.tw/fy/9a35/item/p0830266553785-item-6d27xf4x0500x0500-m.jpg",
       "sha256": "29dddf997c019b027c623c0c2a8b7f63bf2caab60cec13c1ef5ef5828a12e9b2"
+    },
+    {
+      "file": "ito-en-peach-black-tea-535.png",
+      "original": "伊藤園 TEAS’ TEA 蜜桃紅茶 535 毫升寶特瓶",
+      "originalSize": [
+        800,
+        800
+      ],
+      "crop": [
+        290,
+        59,
+        209,
+        694
+      ],
+      "checkedAt": "2026-12-17",
+      "source": "https://online.uni-prosperity.com.tw/zh/1003404100101.html",
+      "imageUrl": "https://online.uni-prosperity.com.tw/on/demandware.static/-/Sites-uniprosperity-tw-m-inner/default/dw373936f3/images/large/0279487_teastea535ml.png",
+      "sha256": "a57aa5eba69c5265d2b73075766b667ec43434df357263f96bafbbb677a98fad"
+    },
+    {
+      "file": "bomy-daily-peach-apple-160.jpg",
+      "original": "波蜜一日蔬果 100% 水蜜桃蘋果蔬果汁 160 毫升鋁箔包",
+      "originalSize": [
+        1000,
+        1000
+      ],
+      "crop": [
+        228,
+        23,
+        528,
+        947
+      ],
+      "checkedAt": "2026-12-17",
+      "source": "https://24h.pchome.com.tw/prod/DBAB9Q-A900A2WWT",
+      "imageUrl": "https://cs-a.ecimg.tw/items/DBAB9QA900A2WWT/000007_1626161191.jpg",
+      "sha256": "e7afcf46db0fd43a121730e388d525ebc76be6fb9dc43d35df6ead2c9afb4119"
     }
   ],
   "pending": [],

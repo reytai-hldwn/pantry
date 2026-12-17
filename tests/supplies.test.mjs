@@ -4,10 +4,30 @@ import {randomUUID} from 'node:crypto';
 import {SUPPLY_CATALOG,groupRestockItems,initialSupplies,normalizeSupplyWarehouse,supplyBatches,supplyHasUntrackedExpiry,supplyExpiryStatus,supplyToday,validSupplyExpiry} from '../js/supplies.js';
 import {GoogleInventoryStore,normalizeGooglePublicData} from '../js/google-store.js';
 import {InventoryStore} from '../js/store.js';
+import {stockDrawerProducts} from '../js/snack-drawer.js';
 import {websiteBackend,memorySheet} from './helpers/google-website.mjs';
 const plain=value=>JSON.parse(JSON.stringify(value));
 const storage=()=>{const values=new Map();return{getItem:key=>values.get(key)||null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)};};
 const endpoint='https://script.google.com/macros/s/SUPPLY_TEST/exec';
+
+test('the confirmed seafood batch keeps its ID and the chicken soup aliases share a product card', () => {
+  const seafoodId = 'supply-noodle-79bce2aa5e0147b71b8dcc3306edbc26d2c79f05ebcd2bb2218e0dd4d001b562';
+  const item = (id, name, unit, stock) => ({ id, name, kind: 'noodle', unit, stock, active: true, lastCountAt: null });
+  const { supplies } = normalizeSupplyWarehouse({ supplyEntry: { version: 1 }, supplyEvents: [], supplies: [
+    item(seafoodId, '阿Q桶麵', '碗', 6),
+    item('different-aq', '阿Q桶麵', '碗', 3),
+    item('chicken-paitan', '逸品濃厚雞白湯拉麵', '杯', 3),
+    item('chicken-salt', '逸品鹽味雞湯泡麵', '杯', 3),
+  ] });
+  assert.deepEqual(supplies.slice(0, 2).map(({ id, name, stock }) => [id, name, stock]), [
+    [seafoodId, '阿Q桶麵生猛海鮮風味', 6],
+    ['different-aq', '阿Q桶麵', 3],
+  ]);
+  const cards = stockDrawerProducts(supplies, false);
+  assert.equal(cards.filter(card => card.key === 'noodle-ippin-chicken-salt').length, 1);
+  assert.equal(cards.find(card => card.key === 'noodle-ippin-chicken-salt').details[0].nutrition.serving, 70);
+  assert.equal(cards.find(card => card.key === 'noodle-aq-seafood').details[0].nutrition.portion.熱量, 453);
+});
 
 test('restock groups flavors by snack name and includes confirmed and recorded purchases', () => {
   const snack = (id, flavor, name = '卡迪那95℃薯條') => ({ kind:'snack', id, name, flavor, stock:0 });

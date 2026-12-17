@@ -93,11 +93,18 @@ const manhanBeefFlavors = new Map([
   [manhanBeefName, '珍味牛肉'],
 ]);
 
+export function canonicalSupplyName(kind, id, name) {
+  return kind === 'noodle' && id === 'supply-noodle-79bce2aa5e0147b71b8dcc3306edbc26d2c79f05ebcd2bb2218e0dd4d001b562' && name === '阿Q桶麵'
+    ? '阿Q桶麵生猛海鮮風味' : name;
+}
+
 // Older warehouse rows store the variant in the product name. Keep using the
 // original supply ID for counts, expiration dates and restock preferences.
 function normalizeNoodleVariant(item) {
   if (item.kind !== 'noodle') return item;
   const name = item.name.trim();
+  const canonicalName = canonicalSupplyName(item.kind, item.id, name);
+  if (canonicalName !== name) return { ...item, name: canonicalName };
   const flavor = manhanBeefFlavors.get(name);
   if (!flavor || (name === manhanBeefName && item.flavor)) return item;
   return { ...item, name: manhanBeefName, flavor };

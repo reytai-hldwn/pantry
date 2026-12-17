@@ -1829,5 +1829,127 @@ export const CHECKED_DRINK_LABELS = [
       "scope": "依 550 毫升寶特瓶商品規格轉錄。通路頁的每份與每 100 毫升熱量互相矛盾，每 100 毫升熱量待核對瓶身標示。",
       "url": "https://tw.buy.yahoo.com/gdsale/gdsale.asp?gdid=p0830266553785"
     }
+  },
+  {
+    "names": [
+      "日月潭台茶十八號"
+    ],
+    "packaging": "寶特瓶",
+    "acceptUnclassifiedPackaging": true,
+    "container": "490 毫升",
+    "ingredients": "水、茶葉（台茶 18 號）、抗壞血酸鈉、碳酸氫鈉（小蘇打）。",
+    "nutrition": {
+      "basis": "每份 245 毫升，本瓶含 2 份",
+      "energyKcal": 0,
+      "proteinG": 0,
+      "fatG": 0,
+      "saturatedFatG": 0,
+      "transFatG": 0,
+      "carbohydrateG": 0.2,
+      "sugarG": 0,
+      "sodiumMg": 10,
+      "per100": {
+        "energyKcal": 0,
+        "proteinG": 0,
+        "fatG": 0,
+        "saturatedFatG": 0,
+        "transFatG": 0,
+        "carbohydrateG": 0.1,
+        "sugarG": null,
+        "sodiumMg": 4
+      }
+    },
+    "source": {
+      "type": "retailer-label",
+      "label": "Costco 好市多・日月潭台茶十八號無糖紅茶",
+      "checkedAt": "2026-12-17",
+      "scope": "依 490 毫升無糖瓶裝版轉錄。原圖每 100 毫升的糖欄只有單位，每份標示為 0 公克。",
+      "url": "https://www.costco.com.tw/p/119839",
+      "labelUrl": "https://www.costco.com.tw/mediapermalink/119839_desc_1-180815"
+    }
+  },
+  {
+    "names": [
+      "一日蔬果水蜜桃蘋果蔬果汁",
+      "波蜜一日蔬果100%水蜜桃蘋果蔬果汁",
+      "波蜜一日蔬果水蜜桃蘋果蔬果汁"
+    ],
+    "packaging": "鋁箔包",
+    "acceptUnclassifiedPackaging": true,
+    "container": "160 毫升",
+    "ingredients": "水、水蜜桃濃縮汁、白葡萄濃縮汁、甘蔗濃縮汁、蘋果濃縮汁、綜合莓濃縮汁（草莓、覆盆莓、櫻桃、蔓越莓、黑加崙、蘋果、醋栗）、綜合蔬果濃縮汁（白葡萄、蘋果、胡蘿蔔、甘蔗、百香果、鳳梨、檸檬、綠花椰菜、芹菜、蘆筍）。",
+    "nutrition": {
+      "basis": "每份 160 毫升，本包裝含 1 份",
+      "energyKcal": 74.4,
+      "proteinG": 0,
+      "fatG": 0,
+      "saturatedFatG": 0,
+      "transFatG": 0,
+      "carbohydrateG": 18.6,
+      "sugarG": 17,
+      "sodiumMg": 24,
+      "per100": {
+        "energyKcal": 46.4,
+        "proteinG": 0,
+        "fatG": 0,
+        "saturatedFatG": 0,
+        "transFatG": 0,
+        "carbohydrateG": 11.6,
+        "sugarG": 10.6,
+        "sodiumMg": 15
+      }
+    },
+    "source": {
+      "type": "retailer-label",
+      "label": "PChome 24h 購物・波蜜一日蔬果 100% 水蜜桃蘋果蔬果汁",
+      "checkedAt": "2026-12-17",
+      "scope": "兩欄均照錄 160 毫升鋁箔包的營養標籤。",
+      "url": "https://24h.pchome.com.tw/prod/DBAB9Q-A900A2WWT",
+      "labelUrl": "https://cs-a.ecimg.tw/items/DBAB9QA900A2WWT/i010001_1593575484.jpg"
+    }
+  },
+  {
+    "names": [
+      "伊藤園蜜桃紅茶",
+      "伊藤園TEASTEA蜜桃紅茶",
+      "伊藤園TEASTEA蜜桃紅茶535ml"
+    ],
+    "packaging": "寶特瓶",
+    "acceptUnclassifiedPackaging": true,
+    "container": "535 毫升",
+    "ingredients": "水、砂糖、高果糖糖漿、紅茶茶葉、玉米來源可溶性纖維、香料、檸檬酸、維生素 C（抗氧化劑）、桃濃縮汁、澄清水蜜桃濃縮汁、小蘇打。",
+    "facts": [
+      { "label": "原汁含有率", "value": "未達 10%" }
+    ],
+    "nutrition": {
+      "basis": "每份 267.5 毫升，本瓶含 2 份",
+      "energyKcal": 78,
+      "proteinG": 0,
+      "fatG": 0,
+      "saturatedFatG": 0,
+      "transFatG": 0,
+      "carbohydrateG": 19.5,
+      "sugarG": 19,
+      "dietaryFiberG": 0.3,
+      "sodiumMg": 29,
+      "per100": {
+        "energyKcal": 29,
+        "proteinG": 0,
+        "fatG": 0,
+        "saturatedFatG": 0,
+        "transFatG": 0,
+        "carbohydrateG": 7.3,
+        "sugarG": 7.1,
+        "dietaryFiberG": 0.1,
+        "sodiumMg": 11
+      }
+    },
+    "source": {
+      "type": "retailer-label",
+      "label": "提供的伊藤園 TEAS’ TEA 蜜桃紅茶營養標示",
+      "checkedAt": "2026-12-17",
+      "scope": "成分及兩欄營養值依提供的 535 毫升瓶裝標示轉錄，連結為商品包裝與容量來源。",
+      "url": "https://online.uni-prosperity.com.tw/zh/1003404100101.html"
+    }
   }
 ];
