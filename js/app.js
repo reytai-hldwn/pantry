@@ -6,6 +6,7 @@ import { InventoryStore } from './store.js';
 import { CATEGORIES_ORDER, DEFAULT_CASE_SIZE } from './catalog.js';
 import { drinkPack, renderFridge, renderFridgePopularity, bindPantryShelfBounce, renderPantryCategoryBar, selectPantryCategory, syncFridgeDoor, syncFridgeScene, movePantryPager } from './fridge.js';
 import { GoogleInventoryStore } from './google-store.js';
+import { createPublicFirestoreShelfReader } from './firestore-shelves.js';
 import { archivedFoodWishId, wishSupportDetails, wishSupportPreview, wishVoterName, WISH_PRODUCT_KINDS, wishWarehouseProducts } from './wish-support.js';
 import { renderDrinkInformation } from './drink-information.js';
 import { findProductPhoto } from './product-photos.js';
@@ -22,6 +23,9 @@ import { renderSnackDrawerRoom } from './snack-room.js';
 import { findFrozenProduct, renderFrozenProductDetails, renderFrozenProductPhoto, renderFrozenShelf } from './frozen-shelf.js';
 
 const store = window.DRINKS_CONFIG?.provider === 'google' ? new GoogleInventoryStore(window.DRINKS_CONFIG) : new InventoryStore(window.DRINKS_CONFIG);
+const firestoreShelfReader = store.mode === 'google' && window.DRINKS_CONFIG?.firestoreProjectId
+  ? createPublicFirestoreShelfReader(window.DRINKS_CONFIG.firestoreProjectId) : null;
+const fetchFirestorePreview = (viewName) => firestoreShelfReader?.(viewName).catch(() => null);
 const $ = (selector) => document.querySelector(selector);
 const main = $('#main');
 const modal = $('#modal');
@@ -51,6 +55,7 @@ let query = '';
 let category = '';
 let display = 'fridge';
 let fridgeOpen = false;
+let fridgeShelfPreview = null;
 const frozenShelf = { items: [], status: 'idle', pending: null };
 try { if (localStorage.getItem('holdwin-display') === 'list') display = 'list'; } catch { /* optional display preference */ }
 let dirty = false;
@@ -114,6 +119,7 @@ const eventExpiry = event => event.expiresOn || (event.batchId ? (store.supplyEv
 const clone = () => structuredClone(store.data);
 const iconFor = (cat) => ({ '牛乳／植物奶': '🥛', 茶飲: '🍵', 咖啡: '☕', 果汁: '🍊', 汽水: '🥤', 其他: '🧃' })[cat] || '🧃';
 const drinkById = (id) => store.data.drinks.find((drink) => drink.id === id);
+const visibleDrinkById = (id) => (view === 'overview' && fridgeShelfPreview?.drinks.find((drink) => drink.id === id)) || drinkById(id);
 const button = (label, action, extra = '', classes = '') => `<button class="button ${classes}" data-action="${action}" ${extra}>${label}</button>`;
 const drinkCell = (drink) => `<div class="drink-cell"><span class="drink-avatar cat-${h(drink.category)}" aria-hidden="true">${h(drink.icon || iconFor(drink.category))}</span><div><strong>${h(drink.name)}</strong><small>${drink.perCase ? `每箱 ${drink.perCase} ${h(drink.unit)}` : '每箱數量待設定'}${drink.lastCountAt ? '' : hasRecordedStock(drink) ? ' · 依入庫紀錄' : ' · 尚無庫存紀錄'}</small></div></div>`;
 const heading = (eyebrow, title, description, actions = '') => `<div class="page-heading"><div><p class="eyebrow">${eyebrow}</p><h1>${title}</h1><p class="page-description">${description}</p></div><div class="heading-actions">${actions}</div></div>`;
@@ -266,6 +272,8 @@ function renderSnackDrawer() {
   const root = document.createElement('div');
   root.className = 'snack-drawer';
   const preview = store.mode === 'google' ? store.cachedSnackDrawerPreview() : null;
+  const previewRead = preview ? null : fetchFirestorePreview('snack-drawer')?.then((snapshot) =>
+    snapshot && { supplies: snapshot.rows, data: { wishes: [] }, capturedAt: snapshot.capturedAt });
   const readWarehouse = force => store.mode === 'google' ? store.readSnackDrawer(force) : Promise.resolve(store);
   const initialRead = readWarehouse(false);
   initialRead.catch(() => {});
@@ -286,7 +294,7 @@ function renderSnackDrawer() {
       const { mountSnackDrawer } = await loadSnackDrawerModule();
       if (root.isConnected) {
         root.removeEventListener('click', queueOpen);
-        Object.assign(root, mountSnackDrawer(root, showModal, readWarehouse, renderArchivedFoodActions, { preview, initialRead }));
+        Object.assign(root, mountSnackDrawer(root, showModal, readWarehouse, renderArchivedFoodActions, { preview, initialRead, previewRead }));
         if (queuedOpen) {
           guide.querySelector('text').textContent = '拉開零食抽屜';
           guide.removeAttribute('aria-busy');
@@ -618,7 +626,8 @@ function openSupplyForm(action,id){
 function renderInventoryTable() {
   const warehouse = view === 'products';
   const archived = filter === 'archived';
-  let drinks = store.data.drinks.filter((drink) =>
+  const displayedDrinks = !warehouse && fridgeShelfPreview ? fridgeShelfPreview.drinks : store.data.drinks;
+  let drinks = displayedDrinks.filter((drink) =>
     (!warehouse || (archived ? drink.active === false : drink.active !== false)) &&
     (!warehouse || filter==='archived' || matchesInventoryStockFilter(drink,filter)) &&
     (!category || drink.category === category) && (!query || drink.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())));
@@ -628,7 +637,8 @@ function renderInventoryTable() {
   if (!warehouse) {
     const previousPopularity = target.querySelector('.fridge-popularity');
     if (previousPopularity) popularityExpanded = previousPopularity.open;
-    target.innerHTML = renderFridge(drinks, { sceneDrinks: activeDrinks(), showDrinks: category !== '冰品', loading:store.mode==='google'&&!store.googleViewLoaded, isOpen: fridgeOpen, lastInventoryAt: store.data.lastInventoryAt, formatDate, showQuantities: false,
+    const sceneDrinks = fridgeShelfPreview ? displayedDrinks.filter((drink) => drink.active) : activeDrinks();
+    target.innerHTML = renderFridge(drinks, { sceneDrinks, showDrinks: category !== '冰品', loading:store.mode==='google'&&!store.googleViewLoaded&&!fridgeShelfPreview, isOpen: fridgeOpen, lastInventoryAt: store.data.lastInventoryAt, formatDate, showQuantities: false,
       popularityOpen: popularityExpanded, popularity: fridgePopularity, popularityLoading, popularityError });
     syncFridgeScene(target.querySelector('.pantry-stage'));
     bindPantryShelfBounce(target.querySelector('.fridge-interior'));
@@ -640,19 +650,20 @@ function renderInventoryTable() {
   target.innerHTML = copyBar + `<div class="table-scroll"><table class="inventory-drinks-table"><thead><tr><th>飲料品項</th><th>分類／包裝</th><th>庫存餘量</th><th>補貨狀態</th><th>最近實際盤點</th><th>管理</th></tr></thead><tbody>${drinks.map((drink) => `<tr data-stock-drink-id="${h(drink.id)}"><td class="inventory-name-cell">${drinkCell(drink)}</td><td data-label="分類／包裝"><span class="category-label">${h(drink.category)}</span><p class="cell-note">${h(drink.packaging || drink.unit)}</p></td><td data-label="庫存餘量"><div class="stock-value ${needsRestock(drink) ? 'low warehouse-low' : ''}">${hasRecordedStock(drink) ? drink.stock : '—'}<small>${h(drink.unit)}</small></div></td><td class="inventory-status-cell" data-label="補貨狀態">${restockState(drink)}</td><td data-label="最近實際盤點"><span class="cell-note">${drink.lastCountAt ? formatDate(drink.lastCountAt) : drink.lastArrivalAt ? `尚未實際盤點<br>入庫 ${formatDate(drink.lastArrivalAt)}` : '尚無紀錄'}</span></td><td class="inventory-actions-cell">${store.canEdit ? `<button class="cell-action" data-action="edit-drink" data-id="${h(drink.id)}" aria-label="編輯${h(drink.name)}">編輯 ↗</button>` : '<a class="text-link" href="#restock">登記入庫 ↗</a>'}</td></tr>`).join('')}</tbody></table></div><div class="table-bottom"><span>顯示 ${drinks.length} 種飲料</span><span>歷史品項保留原本數量與紀錄</span></div>`;
 }
 
-const fridgeFrozenItems = () => store.mode === 'google' ? frozenShelf.items : supplyItems().filter(item => item.kind === 'frozen');
+const fridgeFrozenItems = () => fridgeShelfPreview?.frozen
+  ?? (store.mode === 'google' ? frozenShelf.items : supplyItems().filter(item => item.kind === 'frozen'));
 
 function updateFrozenShelf() {
   const target = main.querySelector('[data-fridge-frozen]');
   if (!target || !fridgeOpen || (category && category !== '冰品')) return;
-  if (store.mode === 'google' && frozenShelf.status === 'idle') {
+  if (store.mode === 'google' && frozenShelf.status === 'idle' && !fridgeShelfPreview) {
     if (!store.googleViewLoaded) return;
     frozenShelf.items = store.cachedSnackDrawerPreview()?.supplies.filter(item => item.kind === 'frozen') || [];
     loadFrozenShelf();
     return;
   }
   target.innerHTML = renderFrozenShelf(fridgeFrozenItems(), {
-    query, selected: category === '冰品', status: frozenShelf.status,
+    query, selected: category === '冰品', status: fridgeShelfPreview ? 'ready' : frozenShelf.status,
   });
 }
 
@@ -743,15 +754,15 @@ function googleWriteToast(message) {
 }
 
 function openDrinkDetails(id) {
-  const drink = drinkById(id);
+  const drink = visibleDrinkById(id);
   if (!drink) return;
   const photoNote = findProductPhoto(drink.name)?.referenceNote;
   const details = (photoNote ? `<p class="nutrition-note">${h(photoNote)}</p>` : '') + renderDrinkInformation(drink);
   const archived = view === 'overview' && drink.active === false;
-  if (archived || !store.canEdit) {
+  if (archived || fridgeShelfPreview || !store.canEdit) {
     const wish = archived && store.data.wishes.find(item => item.sourceDrinkId === drink.id);
     const voted = wish && store.hasVoted(wish.id);
-    const archiveAction = archived ? `<div class="archive-detail-actions">${button(voted ? '♥ 已記下你的回購願望' : '♡ 我還想喝，希望有機會可以再買', 'archive-wish',
+    const archiveAction = archived && !fridgeShelfPreview ? `<div class="archive-detail-actions">${button(voted ? '♥ 已記下你的回購願望' : '♡ 我還想喝，希望有機會可以再買', 'archive-wish',
       `type="button" data-id="${h(id)}"${voted || !store.supportsArchiveWishes ? ' disabled' : ''}`, 'button-outline')}${wish ? renderWishSupportCount(wish, '還想喝') : ''}</div>` : '';
     showModal(h(drink.name), '查看成分、過敏原與營養標示，資料來源與核對日期列於下方。', `${archiveAction}<div class="drink-detail-hero">${drinkPack(drink, { fullSize: true })}<div><span class="category-label">${h(drink.category)}</span><p class="subtle">${h(drink.packaging || drink.unit)}</p></div></div>${details}<div class="form-actions">${button('關閉', 'close-modal', 'type="button"', 'button-outline')}</div>`);
     return;
@@ -1446,6 +1457,16 @@ function render() {
   else ({ overview: renderOverview, 'snack-drawer': renderSnackDrawer, gacha:renderGachaPage, consumption:renderConsumption, products: renderWarehouse, admin: renderAdmin, count: renderCount, wishes: renderWishes, 'manage-wishes': renderWishes, history: renderHistory })[view]();
 }
 
+function showFirestoreWarehousePreview(snapshot) {
+  const loading = main.querySelector('.warehouse-skeleton');
+  if (!loading || warehouseKind === 'coffee') return;
+  const rows = snapshot.rows.filter((row) => row.kind === warehouseKind && row.active);
+  rows.sort((a, b) => (a.stock ?? Infinity) - (b.stock ?? Infinity) || countNameCollator.compare(a.name, b.name));
+  loading.outerHTML = `<div class="panel" data-firestore-warehouse-preview><p class="subtle">庫存快照 ${formatDate(snapshot.capturedAt, true)} · 正在讀取盤點及補貨操作</p>
+    <div class="table-scroll"><table><thead><tr><th>品項</th><th>庫存餘量</th></tr></thead><tbody>${rows.map((row) =>
+      `<tr><td>${h(row.name)}${row.flavor ? ` · ${h(row.flavor)}` : ''}</td><td>${row.stock === null ? '尚無盤點' : `${row.stock} ${h(row.unit)}`}</td></tr>`).join('')}</tbody></table></div></div>`;
+}
+
 async function route() {
   if (!ready) return;
   let next = location.hash.slice(1) || 'overview';
@@ -1470,6 +1491,7 @@ async function route() {
     history.replaceState(null, '', '#overview');
   }
   view = nextView;
+  fridgeShelfPreview = null;
   if (view !== 'wishes') {
     disposePurchasedWishCarousel?.();
     disposePurchasedWishCarousel = undefined;
@@ -1489,9 +1511,26 @@ async function route() {
         `<div class="panel warehouse-skeleton" aria-hidden="true">${'<span><i></i><i></i><i></i></span>'.repeat(6)}</div>`;
     }
     else main.innerHTML = `<div class="loading-state"><span class="loader"></span><p>正在開啟${viewNames[view]}，讀取共用資料…</p></div>`;
+    if (view === 'overview' || view === 'products') {
+      const requested = view;
+      fetchFirestorePreview(requested === 'overview' ? 'fridge' : 'warehouse')?.then((snapshot) => {
+        if (!snapshot || sequence !== routeSequence || !routeLoading) return;
+        if (requested === 'products') {
+          showFirestoreWarehousePreview(snapshot);
+        } else if (!store.googleViewLoaded && $('#inventory-table')) {
+          fridgeShelfPreview = {
+            drinks: snapshot.rows.filter((row) => row.kind === 'drink'),
+            frozen: snapshot.rows.filter((row) => row.kind === 'frozen'),
+          };
+          renderInventoryTable();
+          $('#connection-status').textContent = `Firestore 快照 ${formatDate(snapshot.capturedAt, true)} · 更新中…`;
+        }
+      });
+    }
     try { await reading; }
     catch (error) {
       if (sequence !== routeSequence) return;
+      fridgeShelfPreview = null;
       routeLoading = false;
       main.removeAttribute('aria-busy');
       main.innerHTML = `<div class="panel">${empty('暫時無法讀取資料', h(error.message), button('重新讀取', 'retry-route'))}</div>`;
@@ -1499,6 +1538,7 @@ async function route() {
     }
   }
   if (sequence !== routeSequence) return;
+  fridgeShelfPreview = null;
   routeLoading = false;
   render();
   if ((store.revalidateOnStart && !store.inWarehouse)||(store.mode==='google'&&view==='consumption'&&!store.freshWarehouseSnapshot())) refreshCurrentView();
@@ -1623,7 +1663,7 @@ function openWishSupporters(id) {
 }
 
 function openDrinkLabel(id) {
-  const drink = drinkById(id);
+  const drink = visibleDrinkById(id);
   const photo = drink && findProductPhoto(drink.name);
   if (!photo) throw new Error('這個品項還沒有可核對的包裝原圖。');
   showModal(`${h(drink.name)}｜包裝原圖`, '放大查看所提供的包裝版本；只有清楚可辨識的標示才會填入資料。', `<img class="drink-label-source" src="${h(photo.src)}" alt="${h(drink.name)}包裝原圖"><div class="form-actions">${button('查看飲料資訊', 'view-drink', `type="button" data-id="${h(id)}"`, 'button-outline')}${button('關閉', 'close-modal', 'type="button"', 'button-outline')}</div>`);
@@ -2057,7 +2097,7 @@ async function runAction(action, id, trigger) {
     const item = fridgeFrozenItems().find(item => item.id === id);
     if (item) {
       const product = findFrozenProduct(item.name);
-      const archived = archivedFoodForWish(id);
+      const archived = !fridgeShelfPreview && archivedFoodForWish(id);
       let wishAction = '';
       if (archived) {
         const wishId = archivedFoodWishId(archived.key, archived.kind);

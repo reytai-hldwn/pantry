@@ -233,7 +233,7 @@ export function snackDrawerRankings(data, now = Date.now()) {
   return stockPopularity(data, 'snack', now);
 }
 
-export function mountSnackDrawer(root, showDetails, readWarehouse, historyActions, { preview, initialRead } = {}) {
+export function mountSnackDrawer(root, showDetails, readWarehouse, historyActions, { preview, initialRead, previewRead } = {}) {
   root.insertAdjacentHTML('beforeend', `
     <section class="snack-cabinet" id="snack-cabinet" aria-label="抽屜內的零食" hidden>
       <header class="snack-open-heading pantry-heading"><h2>今天，吃點什麼</h2><p class="page-description">想吃點鹹的，還是來點甜的？挑一份喜歡的零食，休息一下。</p></header>
@@ -384,10 +384,20 @@ export function mountSnackDrawer(root, showDetails, readWarehouse, historyAction
   tray.addEventListener('click', event => {
     const product = products.get(event.target.closest('[data-snack-product-key]')?.dataset.snackProductKey);
     if (!product) return;
-    const wishlist = product.archived ? historyActions(product, warehouse.data?.wishes || []) : '';
+    const wishlist = product.archived && !(warehouseIsPreview && warehouse.capturedAt)
+      ? historyActions(product, warehouse.data?.wishes || []) : '';
     openDrawerProduct(product, showDetails, wishlist);
   });
   if (initialRead) refreshInventory(false, initialRead).catch(() => {});
+  previewRead?.then((snapshot) => {
+    if (!root.isConnected || !snapshot || warehouse) return;
+    warehouse = snapshot;
+    warehouseIsPreview = true;
+    const stamp = new Date(snapshot.capturedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' });
+    status.textContent = `Firestore 快照 ${stamp} · ${warehouseRequest ? '更新中…' : '可重新讀取最新品項。'}`;
+    status.hidden = false;
+    renderTray();
+  });
   return {
     refreshInventory,
     archivedProduct: key => {

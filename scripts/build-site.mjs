@@ -2,6 +2,7 @@ import { copyFile, lstat, mkdir, readFile, readdir, rename, rm, writeFile } from
 import { createHash, randomUUID } from 'node:crypto';
 import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { validateGoogleScriptUrl } from '../js/google-store.js';
+import { validateFirestoreProjectId } from '../js/firestore-shelves.js';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 
@@ -14,7 +15,10 @@ export function sharedConfig(env = process.env) {
   if (env.DATA_PROVIDER === 'google' || env.GOOGLE_SCRIPT_URL || (!env.SUPABASE_URL && !env.SUPABASE_ANON_KEY && !env.SUPABASE_PUBLISHABLE_KEY)) {
     if (!env.GOOGLE_SCRIPT_URL?.trim()) throw new Error('GOOGLE_SCRIPT_URL is required for the shared Google Forms/Sheets site.');
     const googleScriptUrl = validateGoogleScriptUrl(env.GOOGLE_SCRIPT_URL);
-    return { provider: 'google', mode: 'google', requireShared: true, googleScriptUrl };
+    const firestoreProjectId = env.FIRESTORE_PUBLIC_PROJECT_ID?.trim()
+      ?? (env.GITHUB_REPOSITORY === 'reytai-hldwn/pantry' ? 'pantry-production-be4c9' : '');
+    return { provider: 'google', mode: 'google', requireShared: true, googleScriptUrl,
+      ...(firestoreProjectId ? { firestoreProjectId: validateFirestoreProjectId(firestoreProjectId) } : {}) };
   }
   const rawUrl = (env.SUPABASE_URL || '').trim();
   const key = (env.SUPABASE_ANON_KEY || env.SUPABASE_PUBLISHABLE_KEY || '').trim();

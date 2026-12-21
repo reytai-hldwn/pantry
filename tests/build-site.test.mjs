@@ -9,6 +9,20 @@ import { buildSite, sharedConfig } from '../scripts/build-site.mjs';
 const publicEnv = { SUPABASE_URL: 'https://pantry.example.supabase.co', SUPABASE_ANON_KEY: 'sb_publishable_test_public_key' };
 const jwt = (role) => ['eyJhbGciOiJIUzI1NiJ9', Buffer.from(JSON.stringify({ role })).toString('base64url'), 'test-signature'].join('.');
 
+test('Google production configuration opts into Firestore previews by project ID', () => {
+  const env = { GOOGLE_SCRIPT_URL: 'https://script.google.com/macros/s/abc123/exec' };
+  assert.equal(sharedConfig(env).firestoreProjectId, undefined);
+  assert.equal(sharedConfig({ ...env, FIRESTORE_PUBLIC_PROJECT_ID: ' pantry-production-be4c9 ' }).firestoreProjectId, 'pantry-production-be4c9');
+  assert.throws(() => sharedConfig({ ...env, FIRESTORE_PUBLIC_PROJECT_ID: 'https://firestore.googleapis.com' }), /專案 ID/);
+});
+
+test('the official Pages build enables Firestore independently of other checkouts', () => {
+  const env = { GOOGLE_SCRIPT_URL: 'https://script.google.com/macros/s/abc123/exec', GITHUB_REPOSITORY: 'reytai-hldwn/pantry' };
+  assert.equal(sharedConfig(env).firestoreProjectId, 'pantry-production-be4c9');
+  assert.equal(sharedConfig({ ...env, GITHUB_REPOSITORY: 'someone/pantry' }).firestoreProjectId, undefined);
+  assert.equal(sharedConfig({ ...env, FIRESTORE_PUBLIC_PROJECT_ID: '' }).firestoreProjectId, undefined);
+});
+
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'pantry-production-'));
   t.after(() => rm(root, { recursive: true, force: true }));
