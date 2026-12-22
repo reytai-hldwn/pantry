@@ -643,10 +643,15 @@ function submitWebsiteRequest_(request) {
       if((effects.history||[]).some(function(row){return row[5]===0||catalog.some(function(item){return item.id===row[3]&&!item.active;});}))renderArchive_(ss,inventory);
       PropertiesService.getScriptProperties().setProperty('HOLDWIN_PUBLIC_UPDATED_AT',new Date().toISOString());
       effects.result.stocktake=stocktakeReceipt_(effects,inventory,events,'drink');
+    } else if (effects.operation === 'supply-arrival') {
+      var supplyEvents = supplyEvents_(ss), supplyInventory = supplyInventory_(supplyCatalog_(ss), supplyEvents);
+      renderSupplyWarehouse_(ss, { fast: true, events: supplyEvents, inventory: supplyInventory });
+      effects.result.arrival = arrivalReceipt_(ss, effects, supplyInventory, supplyEvents, 'supply');
     } else if (effects.supplyHistory) renderSupplyWarehouse_(ss);
     else {
-      var catalog = catalog_(ss), inventory = computeInventory_(catalog, historyEvents_(ss));
+      var catalog = catalog_(ss), events = historyEvents_(ss), inventory = computeInventory_(catalog, events);
       renderWarehouse_(ss, inventory);
+      if (effects.operation === 'arrival') effects.result.arrival = arrivalReceipt_(ss, effects, inventory, events, 'drink');
       // Normal website writes affect active products only. A recovered pending
       // write can still touch a product archived since validation.
       if ((effects.restore||[]).some(function(item){return item.kind==='drink';}) || (effects.history || []).some(function (event) { return catalog.some(function (drink) { return drink.id === event[3] && !drink.active; }); })) renderArchive_(ss, inventory);
@@ -654,7 +659,7 @@ function submitWebsiteRequest_(request) {
     }
     // Large supporter lists use the ordinary full-read fallback rather than
     // exceeding the single-cell receipt limit after the vote was written.
-    if (JSON.stringify(effects.result).length > 40000) delete effects.result.stocktake;
+    if (JSON.stringify(effects.result).length > 40000) { delete effects.result.stocktake; delete effects.result.arrival; }
     if (JSON.stringify(effects.result).length > 40000) { delete effects.result.wish; delete effects.result.snapshotAt; }
     SpreadsheetApp.flush();
     invalidateInventoryReadCache_(request.requestId);
@@ -1040,6 +1045,18 @@ function stocktakeReceipt_(effects, inventory, events, kind) {
   return result;
 }
 
+function arrivalReceipt_(ss, effects, inventory, events, kind) {
+  var receipt = stocktakeReceipt_(effects, inventory, events, kind);
+  if (receipt.items.length !== 1 || receipt.events.length !== 1) return undefined;
+  delete receipt.events[0].recorder;
+  delete receipt.events[0].note;
+  var item = receipt.items[0], itemKind = kind === 'drink' ? 'drink' : item.kind;
+  receipt.restockPreference = restockPreferences_(ss).find(function (entry) {
+    return entry.kind === itemKind && entry.itemId === item.id;
+  }) || null;
+  return receipt;
+}
+
 function websiteAppendMissing_(sheet, rows) {
   if (!rows || !rows.length) return;
   var known = Object.create(null);
@@ -1419,6 +1436,12 @@ function inventoryTotals_(items) {
   });
 }
 
+function inventoryDrinkLowThreshold_(name) {
+  // Keep the drink list policy aligned with js/restock-preferences.js.
+  var key = name.normalize('NFKC').replace(/\s+/g, '').toLowerCase();
+  return ['光泉牛乳', '光泉豆漿無加糖', '義美低糖豆奶', '麥萃麥茶', '原萃綠茶', '日月潭台茶十八號', '16茶(530ml)', 'fin'].indexOf(key) >= 0 ? 11 : 5;
+}
+
 function buildAdminSummary_() {
   var snapshotAt=new Date().toISOString();
   var ss=requiredSpreadsheet_(),preferences=restockPreferences_(ss),catalog=catalog_(ss),events=historyEvents_(ss),supplyEvents=supplyEvents_(ss);
@@ -1428,12 +1451,15 @@ function buildAdminSummary_() {
   function summary(item){var row={kind:item.kind,id:item.id,name:item.name,flavor:item.flavor||'',unit:item.unit,stock:item.stock,mode:restockMode_(preferences,item.kind,item.id)};if(preferences.some(function(entry){return entry.kind===item.kind&&entry.itemId===item.id&&entry.zeroStockPending===true;}))row.zeroStockPending=true;return row;}
   var active=items.filter(function(item){return item.active;});
   var restockItems=items.filter(function(item){return restockMode_(preferences,item.kind,item.id)==='consider';}).map(summary).sort(function(a,b){return (a.stock===null?Infinity:a.stock)-(b.stock===null?Infinity:b.stock);});
-  var lowItems=active.filter(function(item){return item.stock!==null&&(['snack','frozen','noodle'].indexOf(item.kind)<0||restockMode_(preferences,item.kind,item.id)==='consider')&&(item.kind==='toner'?item.stock===0:item.stock>0&&item.stock<=(item.kind==='noodle'?3:10));}).map(summary).sort(function(a,b){return a.stock-b.stock;});
+  var lowItems=active.filter(function(item){
+    if (item.kind === 'drink') return item.stock > 0 && item.stock <= inventoryDrinkLowThreshold_(item.name);
+    return item.stock!==null&&(['snack','frozen','noodle'].indexOf(item.kind)<0||restockMode_(preferences,item.kind,item.id)==='consider')&&(item.kind==='toner'?item.stock===0:item.stock>0&&item.stock<=(item.kind==='noodle'?3:10));
+  }).map(summary).sort(function(a,b){return a.stock-b.stock;});
   var outOfStockItems=active.filter(function(item){return item.kind!=='toner'&&item.stock===0;}).map(summary);
   var manualSnackItems=restockItems.filter(function(item){return item.kind==='snack';}).map(function(item){var preference=preferences.filter(function(entry){return entry.kind==='snack'&&entry.itemId===item.id;})[0];return Object.assign({},item,{markedAt:preference.updatedAt});});
   var rows=events.concat(supplyEvents).filter(function(event){return event.accepted!==false&&['count','restock'].indexOf(event.type)>=0;}).map(function(event){var item=items.filter(function(item){return item.id===(event.drinkId||event.supplyId);})[0];return item?{id:event.id,itemId:item.id,kind:item.kind,name:item.name,flavor:item.flavor||'',unit:event.unit||item.unit,quantity:event.quantity,createdAt:event.createdAt,type:event.type}:null;}).filter(Boolean).sort(function(a,b){return Date.parse(b.createdAt)-Date.parse(a.createdAt);});
   var recentCounts=['drink','snack','frozen','noodle','toner'].map(function(kind){var counts=rows.filter(function(event){return event.kind===kind&&event.type==='count';}),stamp=counts.length?counts[0].createdAt:null;return {kind:kind,countedAt:stamp,items:counts.filter(function(event){return event.createdAt===stamp;}).slice(0,1000)};});
-  return {ok:true,version:1,performanceVersion:1,zeroStockVersion:1,restockAuthVersion:2,snapshotAt:snapshotAt,activityVersion:1,inventoryTotalsVersion:1,inventoryTotals:inventoryTotals_(items),totalDrinks:catalog.length,pendingWishes:wishRows_(ss).filter(function(wish){return wish.status==='pending';}).length,restockItems:restockItems,lowItems:lowItems,outOfStockItems:outOfStockItems,manualSnackItems:manualSnackItems,recentArrivals:rows.filter(function(event){return event.type==='restock';}).slice(0,12),recentCounts:recentCounts,categoryRestock:{version:1,items:restockCategoryState_(ss).items}};
+  return {ok:true,version:1,performanceVersion:1,zeroStockVersion:1,restockAuthVersion:2,snapshotAt:snapshotAt,activityVersion:1,drinkLowStockVersion:1,inventoryTotalsVersion:1,inventoryTotals:inventoryTotals_(items),totalDrinks:catalog.length,pendingWishes:wishRows_(ss).filter(function(wish){return wish.status==='pending';}).length,restockItems:restockItems,lowItems:lowItems,outOfStockItems:outOfStockItems,manualSnackItems:manualSnackItems,recentArrivals:rows.filter(function(event){return event.type==='restock';}).slice(0,12),recentCounts:recentCounts,categoryRestock:{version:1,items:restockCategoryState_(ss).items}};
 }
 
 function popularityData_() {
@@ -1597,18 +1623,27 @@ function coffeeReceipts_(ss) {
 
 function warehouseData_(force) { return cachedInventoryRead_('warehouse',force,buildWarehouseData_,8); }
 
+function warehouseStockData_(ss, catalog, events) {
+  var inventory = computeInventory_(catalog || catalog_(ss), events || historyEvents_(ss));
+  var supplyEvents = supplyEvents_(ss);
+  return {
+    drinks: visibleDrinkInventory_(inventory).map(function (entry) {
+      var drink = entry.drink;
+      return { id: drink.id, name: drink.name, category: drink.category, packaging: drink.packaging, unit: drink.unit,
+        perCase: drink.perCase, threshold: drink.threshold, active: drink.active,
+        stock: entry.stock, target: null, lastCountAt: entry.lastCountAt, lastArrivalAt:entry.lastArrivalAt||null,autoArchived:drink.autoArchived===true };
+    }),
+    supplyEntry: { version: 1, expiryVersion: 1, expirySetVersion: 1, expiryCorrectionVersion: 1, recorderCorrectionVersion: 1, snackVersion: 1, snackPolicyVersion: 2, snackFlavorVersion: 1, snackCatalogVersion: 1, frozenVersion: 1 },
+    supplyEvents: supplyEvents,
+    supplies: supplyInventory_(supplyCatalog_(ss), supplyEvents),
+  };
+}
+
 function buildWarehouseData_() {
   var ss = requiredSpreadsheet_();
   var catalog = catalog_(ss);
   var events = historyEvents_(ss).filter(function (event) { return event.accepted; });
-  var inventory=computeInventory_(catalog,events);
-  var result = publicData_(ss, catalog);
-  result.drinks = visibleDrinkInventory_(inventory).map(function (entry) {
-    var drink = entry.drink;
-    return { id: drink.id, name: drink.name, category: drink.category, packaging: drink.packaging, unit: drink.unit,
-      perCase: drink.perCase, threshold: drink.threshold, active: drink.active,
-      stock: entry.stock, target: null, lastCountAt: entry.lastCountAt, lastArrivalAt:entry.lastArrivalAt||null,autoArchived:drink.autoArchived===true };
-  });
+  var result = Object.assign(publicData_(ss, catalog), warehouseStockData_(ss, catalog, events));
   result.events = events.map(function (event) {
     return { id: event.id, drinkId: event.drinkId, type: event.type, quantity: event.quantity,
       createdAt: event.createdAt, note: event.note, recorder: event.recorder || publicRecorder_(event.email) };
@@ -1618,9 +1653,6 @@ function buildWarehouseData_() {
     ? active.map(function (drink) { return drink.lastCountAt; }).sort()[0] : null;
   result.coffeeEntry = { version: 2 };
   result.coffeeReceipts = coffeeReceipts_(ss);
-  result.supplyEntry = { version: 1, expiryVersion: 1, expirySetVersion: 1, expiryCorrectionVersion: 1, recorderCorrectionVersion: 1, snackVersion: 1, snackPolicyVersion: 2, snackFlavorVersion: 1, snackCatalogVersion: 1, frozenVersion: 1 };
-  result.supplyEvents = supplyEvents_(ss);
-  result.supplies = supplyInventory_(supplyCatalog_(ss), result.supplyEvents);
   result.restockPreferenceEntry = {version:1,snackManualVersion:1,manualAllVersion:1,archivedVersion:1,fastVersion:1};
   result.restockPreferences = restockPreferences_(ss);
   result.categoryRestock = {version: 1, items: restockCategoryState_(ss).items};

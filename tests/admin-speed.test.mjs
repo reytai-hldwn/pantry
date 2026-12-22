@@ -41,6 +41,24 @@ test('warehouse-derived summary agrees with the server and force refresh bypasse
  const c=client(b);await c.store.readWarehouse();const fast=plain(await c.store.readAdminSummary()),fresh=plain(await c.store.readAdminSummary({force:true}));for(const key of ['lowItems','restockItems','recentCounts','recentArrivals'])assert.deepEqual(fast[key],fresh[key],key);assert.deepEqual(c.reads,['warehouse','admin']);
 });
 
+test('drink thresholds agree across the warehouse and both admin summary versions without extra reads',async()=>{
+ const b=websiteBackend();
+ b.sheets.Catalog.rows[2][1]='義美低糖豆奶';
+ assert.equal(b.send('stocktake',{recorder:'測試',entries:[{drinkId:'milk',quantity:11},{drinkId:'tea',quantity:6}]}).state,'accepted');
+ const expect=summary=>assert.deepEqual(summary.lowItems.filter(item=>item.kind==='drink').map(item=>[item.id,item.stock]),[['milk',11]]);
+ const current=client(b);
+ await current.store.readWarehouse();expect(await current.store.readAdminSummary());
+ expect(await current.store.readAdminSummary({force:true}));assert.deepEqual(current.reads,['warehouse','admin']);
+ const legacy=client(b,{readPublicData:async(_url,{action})=>{
+  legacy.reads.push(action);
+  const summary=plain(b.ctx.buildAdminSummary_());
+  delete summary.drinkLowStockVersion;
+  summary.lowItems=[{kind:'drink',id:'tea',name:'茶',unit:'瓶',stock:6,mode:'normal'}];
+  return summary;
+ }});
+ expect(await legacy.store.readAdminSummary());assert.deepEqual(legacy.reads,['admin']);
+});
+
 function seededViews(b){
  const headers=Array(11).fill('');headers[9]='狀態';b.sheets.Warehouse=memorySheet([[],[],[],[],[],headers,['milk','牛乳','牛乳／植物奶','鋁箔包','包',24,9,'原盤點',0,'',10]]);
  b.ctx.ensureSupplyStorage_(b.ss);b.sheets.SupplyWarehouse=memorySheet([['品項 ID','品項名稱','分類','單位','目前庫存','最近實際盤點','入庫批次保存期限','補貨標示'],['supply-snack-01','虛構零食','零食','包',2,'原日期','', '']]);

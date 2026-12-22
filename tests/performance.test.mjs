@@ -292,14 +292,16 @@ test('active inventory saves skip unchanged archive rendering but recovery updat
 
 test('admin summary avoids Forms/votes and full histories in response, includes paused low supplies without treating unknown as zero',()=>{
   const b=websiteBackend();b.ctx.forms_=()=>{throw new Error('no Forms in summary');};b.ctx.voteSummary_=()=>{throw new Error('no votes in summary');};
+  b.sheets.History.rows[2][5]=5;
   const result=plain(b.ctx.adminSummaryData_());assert.deepEqual(result.lowItems.map(item=>item.id),['milk']);
-  assert.equal(result.lowItems[0].stock,9);assert.doesNotMatch(JSON.stringify(result),/events|recorder|lastCountAt|voter|supplies/);
+  assert.equal(result.lowItems[0].stock,5);assert.doesNotMatch(JSON.stringify(result),/events|recorder|lastCountAt|voter|supplies/);
   b.send('restock-preference',{kind:'drink',itemId:'milk',mode:'hold',expectedMode:'normal'});
   assert.equal(b.ctx.adminSummaryData_().lowItems[0].mode,'hold');
 });
 
 test('admin summary is independent of full view and a cold admin can still load the public catalog',async()=>{
   const b=websiteBackend();let reads=[];
+  b.sheets.History.rows[2][5]=5;
   const {store}=client(b,{readPublicData:async(_url,{action})=>{reads.push(action);return plain(action==='admin'?b.ctx.adminSummaryData_():b.ctx.publicData_());}});
   await store.readAdminSummary();assert.equal(store.googleViewLoaded,false);assert.equal(store.adminSummary.lowItems[0].id,'milk');
   await store.readAdminSummary();assert.deepEqual(reads,['admin']);await store.openPublic();assert.equal(store.googleViewLoaded,true);assert.equal(store.data.drinks.length,3);

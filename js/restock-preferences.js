@@ -11,8 +11,16 @@ export function isLowStockItem(item) {
   return threshold!==null && hasRecordedStock(item) && Number.isSafeInteger(item.stock) && item.stock >= 0 && item.stock <= threshold;
 }
 
-export function inventoryLowThreshold(kind) {
-  return kind==='drink'||kind==='snack'||kind==='frozen'?10:kind==='noodle'?3:kind==='toner'?0:null;
+const drinksWithHigherMinimum = new Set([
+  '光泉牛乳', '光泉豆漿無加糖', '義美低糖豆奶', '麥萃麥茶', '原萃綠茶', '日月潭台茶十八號', '16茶(530ml)', 'fin'
+]);
+
+export function inventoryLowThreshold(kind, name = '') {
+  if (kind === 'drink') {
+    const key = name.normalize('NFKC').replace(/\s+/g, '').toLowerCase();
+    return drinksWithHigherMinimum.has(key) ? 11 : 5;
+  }
+  return kind==='snack'||kind==='frozen'?10:kind==='noodle'?3:kind==='toner'?0:null;
 }
 
 export function isOutOfStockItem(item) {
@@ -23,7 +31,7 @@ export function isOutOfStockItem(item) {
 export function matchesInventoryStockFilter(item,filter='all',preferences=[]) {
   if(filter==='all')return true;
   if(filter==='empty')return isOutOfStockItem(item);
-  const kind=item.kind===undefined?'drink':item.kind,threshold=inventoryLowThreshold(kind);
+  const kind=item.kind===undefined?'drink':item.kind,threshold=inventoryLowThreshold(kind,item.name);
   return filter==='low' && threshold!==null && hasRecordedStock(item) && Number.isSafeInteger(item.stock) &&
     (kind==='toner'?item.stock===0:item.stock>0&&item.stock<=threshold) &&
     (!['snack','frozen'].includes(kind)||restockPreferenceMode(preferences,kind,item.id)==='consider');

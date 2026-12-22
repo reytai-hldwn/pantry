@@ -25,6 +25,32 @@ test('committed multi-item drink counts update confirmed numbers/history without
  await c.store.readWarehouse();assert.equal(c.store.freshWarehouseSnapshot().result.data.drinks.find(x=>x.id==='milk').stock,4);
 });
 
+test('committed single arrivals apply the stock, expiry and restock changes from the receipt immediately', async () => {
+ const b=websiteBackend(),c=client(b);
+ b.send('supply-arrival',{supplyId:'supply-noodle-01',quantity:2,recorder:'入庫',expiresOn:'2099-01-01'});
+ b.send('restock-preference',{kind:'noodle',itemId:'supply-noodle-01',mode:'consider',expectedMode:'normal'});
+ await c.store.openWarehouse();
+ await c.store.submitArrival({drinkId:'tea',cases:0,loose:3,recorder:'入庫'});
+ assert.equal(c.store.data.drinks.find(item=>item.id==='tea').stock,23);
+ assert.equal(c.store.data.events.at(-1).type,'restock');
+ await c.store.submitSupplyArrival({supplyId:'supply-noodle-01',quantity:4,recorder:'入庫',expiresOn:'2099-02-01'});
+ assert.equal(c.store.supplies.find(item=>item.id==='supply-noodle-01').stock,6);
+ assert.equal(c.store.supplyEvents.at(-1).expiresOn,'2099-02-01');
+ assert.equal(c.store.restockPreferences.find(entry=>entry.itemId==='supply-noodle-01').mode,'normal');
+ assert.deepEqual(c.reads,['warehouse']);
+ assert.equal(c.store.stocktakeRefreshPending,true);
+});
+
+test('an arrival from an older release still refreshes the warehouse when the receipt has no inventory details', async () => {
+ const b=websiteBackend(),c=client(b,{submitWebsiteCommand:async(_url,command)=>{
+  const {arrival,...value}=b.send(command.operation,command.data,command.requestId).result;return value;
+ }});
+ await c.store.openWarehouse();
+ await c.store.submitArrival({drinkId:'tea',cases:0,loose:3,recorder:'入庫'});
+ assert.equal(c.store.data.drinks.find(item=>item.id==='tea').stock,23);
+ assert.deepEqual(c.reads,['warehouse','warehouse']);
+});
+
 test('snack/noodle/toner count receipts preserve expiry history and restock flags while returning server units',async()=>{
  const b=websiteBackend();b.send('supply-arrival',{supplyId:'supply-noodle-01',quantity:4,recorder:'入庫',expiresOn:'2099-01-01'});
  b.send('restock-preference',{kind:'noodle',itemId:'supply-noodle-01',mode:'consider',expectedMode:'normal'});

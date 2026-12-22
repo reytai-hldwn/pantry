@@ -653,14 +653,13 @@ export class GoogleInventoryStore {
           !Number.isSafeInteger(value.pendingWishes) || value.pendingWishes < 0 || value.pendingWishes > 5000 || !Array.isArray(value.lowItems) || value.lowItems.length > 2000) throw new Error('後台摘要格式不正確，請稍後重新讀取。');
       const ids = new Set();
       const legacyLowItems = value.lowItems.map(row=>{
-        // Older deployments report every kind through ten; validate that envelope before applying current thresholds.
         if (!row || !['drink','snack','frozen','noodle','toner'].includes(row.kind) || !['normal','hold','replace','consider'].includes(row.mode) ||
-            !(row.kind==='drink'?['包','瓶','罐']:supplyUnits(row.kind)).includes(row.unit) || !Number.isSafeInteger(row.stock) || row.stock < 0 || row.stock > 10) throw new Error('後台低庫存摘要格式不正確。');
+            !(row.kind==='drink'?['包','瓶','罐']:supplyUnits(row.kind)).includes(row.unit) || !Number.isSafeInteger(row.stock) || row.stock < 0 || row.stock > (row.kind==='drink'?11:10)) throw new Error('後台低庫存摘要格式不正確。');
         const id=textField(row.id,'品項代號',160),key=`${row.kind}:${id}`;
         if(ids.has(key))throw new Error('後台摘要有重複品項。');ids.add(key);
         return {id,...adminItemIdentity(row),kind:row.kind,stock:row.stock,mode:row.mode,flavor:row.flavor===undefined?'':textField(row.flavor,'口味',80,false)};
       });
-      const lowItems=legacyLowItems.filter(item=>inventoryLowThreshold(item.kind)!==null&&item.stock<=inventoryLowThreshold(item.kind)&&(item.stock>0||item.kind==='toner')&&(!['snack','frozen','noodle'].includes(item.kind)||item.mode==='consider')).sort((a,b)=>Number(b.mode==='consider')-Number(a.mode==='consider')||a.stock-b.stock);
+      const lowItems=legacyLowItems.filter(item=>item.stock<=inventoryLowThreshold(item.kind,item.name)&&(item.stock>0||item.kind==='toner')&&(!['snack','frozen','noodle'].includes(item.kind)||item.mode==='consider'));
       const empty=value.outOfStockItems===undefined?legacyLowItems.filter(item=>['drink','snack','frozen','noodle'].includes(item.kind)&&item.stock===0):value.outOfStockItems;
       if(!Array.isArray(empty)||empty.length>2000)throw new Error('後台零庫存摘要格式不正確。');
       const emptyIds=new Set();
@@ -714,6 +713,17 @@ export class GoogleInventoryStore {
       }
       if(this.zeroStockVersion===1)this.websiteEntryVersion=1;
       const totals = value.inventoryTotalsVersion === 1 ? normalizeInventoryTotals(value.inventoryTotals) : [];
+      if (value.drinkLowStockVersion !== 1) {
+        // Previous summaries capped low-stock rows at ten, but already include totals at eleven.
+        const drinks = totals.find(group => group.kind === 'drink')?.items || [];
+        for (const item of drinks) {
+          const key = `drink:${item.id}`;
+          if (item.active && item.stock === 11 && inventoryLowThreshold('drink', item.name) === 11 && !ids.has(key)) {
+            lowItems.push({ ...item, kind: 'drink', mode: markedIds.has(key) ? 'consider' : 'normal' });
+          }
+        }
+      }
+      lowItems.sort((a,b)=>Number(b.mode==='consider')-Number(a.mode==='consider')||a.stock-b.stock);
       const snackTotals = totals.find(group => group.kind === 'snack')?.items || [];
       const legacyCornStick = item => isCornStick({kind:'snack',name:item.name}) && item.unit === '包';
       const hasLegacyCornBalance = snackTotals.some(legacyCornStick) ||
@@ -905,7 +915,7 @@ export class GoogleInventoryStore {
       return result;
     }
     this.warehouseSnapshot=null;
-    if (this.applyStocktakeReceipt(operation,data,result,pending.requestId)) { if(operation==='stocktake')this.invalidatePopularity();return result; }
+    if (this.applyStocktakeReceipt(operation,data,result,pending.requestId)) { if(operation==='stocktake'||operation==='arrival')this.invalidatePopularity();return result; }
     if (this.applyWishReceipt(operation, data, result, pending.requestId)) return result;
     if (operation==='zero-stock-decision' && this.applyZeroStockReceipt(data,result)) return result;
     if (['stocktake', 'arrival', 'product', 'new-arrival','batch-arrival'].includes(operation)) this.invalidatePopularity();
@@ -914,8 +924,9 @@ export class GoogleInventoryStore {
   }
 
   applyStocktakeReceipt(operation, data, result, requestId) {
-    const patch=result?.stocktake;
-    if(!this.inWarehouse||result?.operation!==operation||!['stocktake','supply-stocktake','coffee-stocktake'].includes(operation)||patch?.version!==1||typeof patch.snapshotAt!=='string'||!Number.isFinite(Date.parse(patch.snapshotAt))||(this.snapshotAt&&Date.parse(patch.snapshotAt)<Date.parse(this.snapshotAt)))return false;
+    const arrival = operation === 'arrival' || operation === 'supply-arrival';
+    const patch = arrival ? result?.arrival : result?.stocktake;
+    if(!this.inWarehouse||result?.operation!==operation||(!arrival&&!['stocktake','supply-stocktake','coffee-stocktake'].includes(operation))||patch?.version!==1||typeof patch.snapshotAt!=='string'||!Number.isFinite(Date.parse(patch.snapshotAt))||(this.snapshotAt&&Date.parse(patch.snapshotAt)<Date.parse(this.snapshotAt)))return false;
     try{
       if(operation==='coffee-stocktake'){
         if(patch.kind!=='coffee')return false;
@@ -923,23 +934,34 @@ export class GoogleInventoryStore {
         if(rows.some(row=>coffeeKey(row)!==key||Date.parse(row.createdAt)>Date.parse(patch.snapshotAt))||!rows.some(row=>row.id===`coffee-web-${requestId}`&&row.type==='count'&&row.bags===data.bags&&row.recorder===data.recorder.trim()))return false;
         this.coffeeReceipts=[...this.coffeeReceipts.filter(row=>coffeeKey(row)!==key),...rows];
       }else{
-        const drink=operation==='stocktake',idField=drink?'drinkId':'supplyId';
-        if(patch.kind!==(drink?'drink':'supply')||!Array.isArray(patch.items)||!Array.isArray(patch.events)||!Array.isArray(data.entries)||patch.items.length!==data.entries.length||patch.events.length!==data.entries.length)return false;
-        const expected=new Map(data.entries.map(entry=>[entry[idField],entry]));
-        if(expected.size!==data.entries.length||patch.items.some(item=>!expected.has(item.id)||!Number.isSafeInteger(item.stock)||item.stock<0||item.stock>999999))return false;
-        for(const event of patch.events){const entry=expected.get(event[idField]);if(!entry||event.id!==`website:${requestId}:${entry[idField]}`||event.type!=='count'||event.quantity!==entry.quantity||event.recorder!==data.recorder.trim()||Date.parse(event.createdAt)>Date.parse(patch.snapshotAt))return false;}
+        const drink=operation==='stocktake'||operation==='arrival',idField=drink?'drinkId':'supplyId';
+        const entries = arrival ? [{ [idField]: data[idField], quantity: result.quantity }] : data.entries;
+        const eventType = arrival ? 'restock' : 'count';
+        if (arrival && (!Number.isSafeInteger(result.quantity) || result.quantity < 1 || (!drink && result.quantity !== data.quantity))) return false;
+        if(patch.kind!==(drink?'drink':'supply')||!Array.isArray(patch.items)||!Array.isArray(patch.events)||!Array.isArray(entries)||patch.items.length!==entries.length||patch.events.length!==entries.length)return false;
+        const expected=new Map(entries.map(entry=>[entry[idField],entry]));
+        if(expected.size!==entries.length||patch.items.some(item=>!expected.has(item.id)||!Number.isSafeInteger(item.stock)||item.stock<0||item.stock>999999))return false;
+        for(const event of patch.events){const entry=expected.get(event[idField]);if(!entry||event.id!==`website:${requestId}:${entry[idField]}`||event.type!==eventType||event.quantity!==entry.quantity||(!arrival&&event.recorder!==data.recorder.trim())||Date.parse(event.createdAt)>Date.parse(patch.snapshotAt))return false;}
         const prior=drink?this.data.drinks:this.supplies;
         if(patch.items.some(item=>!prior.some(old=>old.id===item.id&&(!drink?old.kind===item.kind:true))))return false;
+        const receiptEvents = arrival ? patch.events.map(event => ({ ...event, recorder: data.recorder.trim(), note: (data.note || '').trim() })) : patch.events;
         let items,events;
         if(drink){
-          const value=normalizeGooglePublicData({ok:true,provider:this.dataProvider,drinks:patch.items,events:patch.events,wishes:[],formUrls:this.formUrls,voteForm:this.voteForm,wishForm:this.wishForm,adminUrl:this.adminUrl,lastInventoryAt:patch.lastInventoryAt},{warehouse:true});
+          const value=normalizeGooglePublicData({ok:true,provider:this.dataProvider || "google",drinks:patch.items,events:receiptEvents,wishes:[],formUrls:this.formUrls,voteForm:this.voteForm,wishForm:this.wishForm,adminUrl:this.adminUrl,lastInventoryAt:patch.lastInventoryAt},{warehouse:true});
           items=value.data.drinks;events=value.data.events;
         }else{
-          const value=normalizeSupplyWarehouse({supplyEntry:{version:1,snackVersion:1,snackPolicyVersion:2,frozenVersion:1},supplies:patch.items,supplyEvents:patch.events});
+          const value=normalizeSupplyWarehouse({supplyEntry:{version:1,snackVersion:1,snackPolicyVersion:2,frozenVersion:1},supplies:patch.items,supplyEvents:receiptEvents});
           items=value.supplies;events=value.supplyEvents;
           if (events.some(event => event.unit === '包')) return false;
         }
         if(new Set(items.map(item=>item.id)).size!==expected.size||new Set(events.map(event=>event[idField])).size!==expected.size)return false;
+        if (arrival) {
+          const [item] = items, kind = drink ? 'drink' : item.kind;
+          const preference = patch.restockPreference;
+          if (preference !== null && (preference?.kind !== kind || preference?.itemId !== item.id || Date.parse(preference.updatedAt) > Date.parse(patch.snapshotAt))) return false;
+          const { restockPreferences } = normalizeRestockPreferences({restockPreferenceEntry:{version:1},restockPreferences: preference ? [preference] : []});
+          this.restockPreferences = [...this.restockPreferences.filter(entry=>entry.kind!==kind||entry.itemId!==item.id), ...restockPreferences];
+        }
         const updates=new Map(items.map(item=>[item.id,item])),eventIds=new Set(events.map(event=>event.id));
         const updated=prior.map(item=>updates.get(item.id)||item);
         if(drink)this.data={...this.data,drinks:updated,events:[...this.data.events.filter(event=>!eventIds.has(event.id)),...events],lastInventoryAt:patch.lastInventoryAt};

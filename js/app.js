@@ -1089,7 +1089,8 @@ function renderWishes() {
   const wishes = managing
     ? allWishes.filter(wish => filter === 'all' || wish.status === filter)
       .sort((a, b) => Number(a.status === 'purchased') - Number(b.status === 'purchased'))
-    : allWishes.filter(wish => wish.status !== 'purchased' && (filter === 'all' || wishKind(wish) === filter));
+    : allWishes.filter(wish => wish.status !== 'purchased' && (filter === 'all' || wishKind(wish) === filter))
+      .sort((a, b) => (b.votes ?? 0) - (a.votes ?? 0));
   const options = managing ? [['all', '全部'], ['pending', '待評估'], ['purchased', '已購買'], ['declined', '暫不採購']] : [['all', '全部'], ...WISH_PRODUCT_KINDS.map(kind => [kind, wishKindLabel(kind)])];
   const tabs = `<div class="wish-pool-tabs" role="group" aria-label="篩選採買願望">${options.map(([value, label]) => `<button type="button" class="filter-tab${filter === value ? ' selected' : ''}" data-action="wish-pool" data-id="${value}" aria-pressed="${filter === value}">${label}</button>`).join('')}</div>`;
   const page = managing
@@ -1310,7 +1311,7 @@ async function loadAdminSummary({force=false}={}){
   finally{adminSummaryLoading=false;}
 }
 function renderAdmin(){
-  main.innerHTML=heading('PANTRY MANAGEMENT','今天的補給紀錄','先看看最近到貨與各類盤點。入庫、盤點及庫存管理可由功能列進入。')+`<p id="admin-data-status" class="subtle" role="status">正在讀取最新資料…</p>${adminDisclosure('admin-restock','準備補貨','查看已勾選的品項與補貨類別')}${adminDisclosure('admin-low-stock','庫存量少','飲料 10包/瓶/罐以下 · 零食、冰品與泡麵評估餘量少且已勾補貨 · 碳粉無剩餘庫存時，會列在這裡')}<div id="admin-activity" class="admin-activity"><p class="subtle">正在整理近期紀錄…</p></div>`;
+  main.innerHTML=heading('PANTRY MANAGEMENT','今天的補給紀錄','先看看最近到貨與各類盤點。入庫、盤點及庫存管理可由功能列進入。')+`<p id="admin-data-status" class="subtle" role="status">正在讀取最新資料…</p>${adminDisclosure('admin-restock','準備補貨','查看已勾選的品項與補貨類別')}${adminDisclosure('admin-low-stock','庫存量少','一般飲料低於 6、指定飲料低於 12，以品項庫存單位計算 · 零食、冰品與泡麵餘量少且已勾補貨 · 碳粉用完')}<div id="admin-activity" class="admin-activity"><p class="subtle">正在整理近期紀錄…</p></div>`;
   loadAdminSummary();
 }
 
@@ -2367,7 +2368,7 @@ $('#logout-button').addEventListener('click', () => {
 });
 async function refreshCurrentView(manual = false) {
   if (!ready || busy || refreshing || routeLoading) return;
-  if (!manual && (dirty || modal.open || !['overview', 'wishes', 'history', 'consumption', 'restock-coffee', 'products', 'count'].includes(view) || document.hidden)) return;
+  if (!manual && (dirty || modal.open || (!['overview', 'wishes', 'history', 'consumption', 'products', 'count'].includes(view) && !/^restock(?:-|$)/.test(view)) || document.hidden)) return;
   if (manual && dirty && !confirm('重新讀取會捨棄未儲存的輸入，確定繼續嗎？')) return;
   const sequence = routeSequence, inputs = inputSequence, currentView = view, revision = store.revision;
   const button = $('#refresh-button');

@@ -58,9 +58,9 @@ test('typed thresholds include zero and exclude unknown counts, invalid quantiti
 });
 
 test('browse low and zero filters use distinct stock ranges without changing reminder thresholds',()=>{
-  assert.deepEqual(['drink','snack','noodle','toner'].map(inventoryLowThreshold),[10,10,3,0]);
+  assert.deepEqual(['drink','snack','noodle','toner'].map(kind=>inventoryLowThreshold(kind)),[5,10,3,0]);
   assert.equal(inventoryLowThreshold('unrecognized'),null);
-  for(const [kind,threshold] of [['drink',10],['snack',10],['noodle',3]]) {
+  for(const [kind,threshold] of [['drink',5],['snack',10],['noodle',3]]) {
     for(const stock of [1,threshold])assert.equal(matchesInventoryStockFilter({id:'filter-test',kind,stock,lastCountAt:countedAt},'low',[{kind,itemId:'filter-test',mode:'consider'}]),true,`${kind} browse ${stock}`);
     for(const stock of [0,threshold+1,null,-1,0.5,'1'])assert.equal(matchesInventoryStockFilter({id:'filter-test',kind,stock,lastCountAt:countedAt},'low',[{kind,itemId:'filter-test',mode:'consider'}]),false,`${kind} excludes ${stock}`);
     assert.equal(isOutOfStockItem({kind,stock:0,lastCountAt:countedAt}),true);
@@ -68,7 +68,7 @@ test('browse low and zero filters use distinct stock ranges without changing rem
     for(const stock of [1,null,-1,'0'])assert.equal(matchesInventoryStockFilter({kind,stock,lastCountAt:countedAt},'empty'),false);
   }
   for(const kind of ['drink','snack','noodle','toner'])for(const filter of ['low','empty'])assert.equal(matchesInventoryStockFilter({kind,stock:0,lastCountAt:null},filter),false);
-  assert.equal(matchesInventoryStockFilter({stock:10,lastCountAt:countedAt},'low'),true);
+  assert.equal(matchesInventoryStockFilter({stock:5,lastCountAt:countedAt},'low'),true);
   assert.equal(matchesInventoryStockFilter({stock:0,lastCountAt:countedAt},'empty'),true);
   assert.equal(matchesInventoryStockFilter({kind:'toner',stock:0,lastCountAt:countedAt},'low'),true);
   assert.equal(matchesInventoryStockFilter({kind:'toner',stock:1,lastCountAt:countedAt},'low'),false);
@@ -81,6 +81,16 @@ test('browse low and zero filters use distinct stock ranges without changing rem
   assert.equal(isLowStockItem({kind:'noodle',stock:3,lastCountAt:countedAt}),false);
   assert.equal(isLowStockItem({kind:'noodle',stock:1,lastCountAt:countedAt}),true);
   assert.equal(isLowStockItem({kind:'snack',stock:1,lastCountAt:countedAt}),false);
+});
+
+test('the eight specified drinks are low at eleven and leave the list at twelve',()=>{
+  for(const name of ['光泉牛乳','光泉豆漿無加糖','義美低糖豆奶','麥萃麥茶','原萃綠茶','日月潭台茶十八號','16茶（530ml）','FIN']) {
+    assert.equal(matchesInventoryStockFilter({name,stock:11,lastCountAt:countedAt},'low'),true,name);
+    assert.equal(matchesInventoryStockFilter({name,stock:12,lastCountAt:countedAt},'low'),false,name);
+  }
+  for(const name of ['16茶（600ml）','原萃青茶','光泉巧克力牛乳']) {
+    assert.equal(matchesInventoryStockFilter({name,stock:6,lastCountAt:countedAt},'low'),false,name);
+  }
 });
 
 test('inventory sorting stays numeric and stable across types without changing the input',()=>{
@@ -162,13 +172,13 @@ test('snack consideration remains manual at zero, high stock and unknown stock w
 
 test('old admin summaries accept the ten-item envelope then display only typed low stock and separate manual snacks',async()=>{
   const value={ok:true,version:1,totalDrinks:2,pendingWishes:0,lowItems:[
-    summaryRow('drink','drink-ten',10),summaryRow('noodle','noodle-two',2,'hold'),summaryRow('toner','toner-one',1,'replace'),
+    summaryRow('drink','drink-ten',10),summaryRow('drink','drink-five',5),summaryRow('noodle','noodle-two',2,'hold'),summaryRow('toner','toner-one',1,'replace'),
     summaryRow('drink','drink-zero',0,'hold'),summaryRow('noodle','noodle-zero',0,'replace'),summaryRow('noodle','noodle-one',1),
     summaryRow('toner','toner-zero',0),summaryRow('noodle','noodle-ten',10),summaryRow('toner','toner-ten',10),summaryRow('snack','snack-zero',0),
   ],manualSnackItems:[{...summaryRow('snack','manual-unknown',null,'consider'),markedAt:countedAt},{...summaryRow('snack','manual-high',100,'consider'),markedAt:countedAt}]};
   const before=structuredClone(value),reads=[],store=new GoogleInventoryStore({googleScriptUrl:endpoint},{readPublicData:async(_url,{action})=>{reads.push(action);return structuredClone(value);}});
   const summary=await store.readAdminSummary();
-  assert.deepEqual(summary.lowItems.map(item=>item.id),['toner-zero','drink-ten']);
+  assert.deepEqual(summary.lowItems.map(item=>item.id),['toner-zero','drink-five']);
   assert.deepEqual(summary.outOfStockItems.map(item=>item.id),['drink-zero','noodle-zero','snack-zero']);
   assert.deepEqual(summary.manualSnackItems.map(item=>item.stock),[null,100]);
   assert.equal(summary.outOfStockItems[0].mode,'hold');
@@ -184,13 +194,13 @@ test('old admin summaries accept the ten-item envelope then display only typed l
 
 test('legacy warehouse summary fallback uses typed counts, excludes uncounted stock and retains manual snacks',async()=>{
   const payload=warehousePayload();
-  payload.drinks=[{id:'drink-ten',name:'茶',category:'茶',packaging:'瓶',unit:'瓶',active:true,stock:10,lastCountAt:countedAt},{id:'drink-zero',name:'零庫存',category:'茶',packaging:'瓶',unit:'瓶',active:true,stock:0,lastCountAt:countedAt},{id:'drink-unknown',name:'待盤點',category:'茶',packaging:'瓶',unit:'瓶',active:true,stock:0,lastCountAt:null}];
+  payload.drinks=[{id:'drink-five',name:'茶',category:'茶',packaging:'瓶',unit:'瓶',active:true,stock:5,lastCountAt:countedAt},{id:'drink-zero',name:'零庫存',category:'茶',packaging:'瓶',unit:'瓶',active:true,stock:0,lastCountAt:countedAt},{id:'drink-unknown',name:'待盤點',category:'茶',packaging:'瓶',unit:'瓶',active:true,stock:0,lastCountAt:null}];
   for(const [id,stock,lastCountAt] of [['supply-noodle-01',1,countedAt],['supply-noodle-02',0,countedAt],['supply-noodle-03',2,countedAt],['supply-noodle-04',0,null],['supply-toner-black',0,countedAt],['supply-toner-blue',1,countedAt],['supply-snack-01',0,countedAt]])Object.assign(payload.supplies.find(item=>item.id===id),{stock,lastCountAt});
   payload.restockPreferences=[{kind:'noodle',itemId:'supply-noodle-01',mode:'hold',updatedAt:countedAt},{kind:'snack',itemId:'supply-snack-01',mode:'consider',updatedAt:countedAt},{kind:'snack',itemId:'supply-snack-02',mode:'consider',updatedAt:countedAt}];
   const reads=[],publicStorage=storage(),store=new GoogleInventoryStore({googleScriptUrl:endpoint},{publicStorage,readPublicData:async(_url,{action})=>{reads.push(action);return action==='admin'?{ok:false,error:'unsupported_action'}:structuredClone(payload);}});
   const summary=await store.readAdminSummary();
   assert.deepEqual(reads,['admin','warehouse']);
-  assert.deepEqual(summary.lowItems.map(item=>item.id),['supply-toner-black','drink-ten']);
+  assert.deepEqual(summary.lowItems.map(item=>item.id),['supply-toner-black','drink-five']);
   assert.ok(!summary.lowItems.some(item=>item.kind==='noodle'),'unmarked noodles stay out of the overview reminder');
   assert.deepEqual(summary.outOfStockItems.map(item=>item.id),['supply-snack-01','supply-noodle-02']);
   assert.equal(summary.outOfStockItems[0].mode,'consider');

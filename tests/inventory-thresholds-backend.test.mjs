@@ -60,7 +60,7 @@ test('protein snacks create, persist and read through the seventh ordered catego
 });
 
 test('summary separates empty drinks, snacks and noodles from low stock while retaining toner zero and manual snacks',()=>{
-  for(const quantity of [0,1,2,10,11,99]){
+  for(const quantity of [0,1,2,5,6,10,11,99]){
     const b=websiteBackend();
     for(const target of targets)count(b,target,quantity);
     count(b,{kind:'snack',id:'supply-snack-01'},quantity);
@@ -68,7 +68,8 @@ test('summary separates empty drinks, snacks and noodles from low stock while re
     const summary=plain(b.ctx.adminSummaryData_());
     for(const target of targets){
       const low=summary.lowItems.find(entry=>entry.kind===target.kind&&entry.id===target.id);
-      assert.equal(Boolean(low),target.kind!=='noodle'&&quantity<=target.threshold&&(quantity>0||target.kind==='toner'),`${target.kind} ${target.unit||''} at ${quantity}`);
+      const lowThreshold=target.kind==='drink'?5:target.threshold;
+      assert.equal(Boolean(low),target.kind!=='noodle'&&quantity<=lowThreshold&&(quantity>0||target.kind==='toner'),`${target.kind} ${target.unit||''} at ${quantity}`);
       if(low){assert.equal(low.stock,quantity);assert.equal(low.mode,'normal');if(target.unit)assert.equal(low.unit,target.unit);}
       const empty=summary.outOfStockItems.find(entry=>entry.kind===target.kind&&entry.id===target.id);
       assert.equal(Boolean(empty),quantity===0&&!['toner','drink'].includes(target.kind),`${target.kind} ${target.unit||''} empty at ${quantity}`);
