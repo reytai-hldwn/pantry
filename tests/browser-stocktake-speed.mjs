@@ -19,6 +19,16 @@ try{for(const width of [1440,390]){
  b.send('arrival',{drinkId:'milk',cases:0,loose:2,recorder:'虛構入庫'});
  b.send('supply-arrival',{supplyId:'corn-stick',quantity:2,recorder:'虛構入庫'});
  b.send('supply-arrival',{supplyId:'supply-snack-01',quantity:3,recorder:'虛構入庫'});
+ b.sheets.SupplyCatalog.rows.push(['fixture-bar','虛構蛋白棒','snack','條',true,'蛋白質零食','']);
+ b.sheets.SupplyHistory.rows.push(
+  ['empty-bar','2020-11-04T07:16:00Z','count','fixture-bar','虛構蛋白棒',0,'','測試','採計','',''],
+  ['received-bar','2020-12-18T03:31:00Z','restock','fixture-bar','虛構蛋白棒',82,'','測試','採計','',''],
+ );
+ b.sheets.History.rows.push(
+  ['empty-tea','2020-11-04T07:18:00Z','count','tea','茶',0,'','測試','採計'],
+  ['received-tea-one','2020-12-17T03:22:00Z','restock','tea','茶',8,'','測試','採計'],
+  ['received-tea-two','2020-12-18T03:36:00Z','restock','tea','茶',4,'','測試','採計'],
+ );
  const context=await browser.newContext({viewport:{width,height:950},reducedMotion:'reduce'}),page=await context.newPage(),errors=[],posts=[],timings={};let hold=false,release=null,started=null;
  page.on('pageerror',error=>errors.push(error.message));
  await page.route('**/config.js*',r=>r.fulfill({contentType:'application/javascript',body:`window.DRINKS_CONFIG=${JSON.stringify({provider:'google',googleScriptUrl:endpoint})};`}));
@@ -32,6 +42,9 @@ try{for(const width of [1440,390]){
  const finish=async()=>{hold=false;release?.();release=null;await page.waitForFunction(()=>!document.querySelector('#refresh-button[aria-busy=true]'));};
  const countPage=async()=>{hold=false;await page.goto(base+'/#count');await page.waitForSelector('#count-form [name=milk]');};
  await countPage();
+ const teaRow = page.locator('[data-count-item="tea"]');
+ assert.equal(await teaRow.locator('td:nth-child(2) .muted').innerText(), '12 瓶');
+ assert.equal(await teaRow.locator('.count-last-time').innerText(), '最近入庫 12/18 · ＋4 瓶');
  for(const kind of ['drink','snack']){
   if(kind==='snack'){await page.reload();await page.waitForSelector('[data-action=count-kind][data-id=snack]');await page.locator('[data-action=count-kind][data-id=snack]').click();await page.waitForSelector('[data-supply-count][name=corn-stick]');assert.match(await page.locator('[data-count-item="corn-stick"]').innerText(),/以單條登記/);assert.equal(await page.locator('[data-count-item="corn-stick"] .count-unit').innerText(),'條');}
   const form=page.locator(kind==='drink'?'#count-form':'#supply-count-form'),field=form.locator(kind==='drink'?'[name=milk]':'[data-supply-count][name=corn-stick]');
@@ -41,6 +54,9 @@ try{for(const width of [1440,390]){
   if(kind==='drink')assert.equal(await priorTime.innerText(),'2020/01/01 08:00','shows the previous actual count in Taipei time after later arrivals');
   else assert.equal(await priorTime.count(),0,'bag counts do not establish stick inventory');
   if(kind==='snack'){
+   const bar = form.locator('[data-count-item="fixture-bar"] .supply-count-stock');
+   assert.equal(await bar.locator('.muted').innerText(),'82 條');
+   assert.equal(await bar.locator('.count-last-time').innerText(),'入庫 12/18 · ＋82 條');
    const arrivalOnly = form.locator('[data-count-item="supply-snack-01"] .supply-count-stock');
    assert.equal(await arrivalOnly.locator('.muted').innerText(),'3 包');
    assert.match(await arrivalOnly.locator('.count-last-time').innerText(),/尚未實際盤點/);

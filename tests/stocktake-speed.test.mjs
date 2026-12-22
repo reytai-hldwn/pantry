@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {GoogleInventoryStore} from '../js/google-store.js';
 import {coffeeInventory} from '../js/coffee.js';
+import {arrivalsSinceZeroStocktake} from '../js/inventory-activity.js';
 import {snackPackHint,prepareSupplyCatalog} from '../js/supplies.js';
 import {websiteBackend} from './helpers/google-website.mjs';
 const plain=x=>JSON.parse(JSON.stringify(x));
@@ -14,6 +15,22 @@ function client(b,options={}){
   submitWebsiteCommand:async(_url,command)=>{commands.push(command);const value=b.send(command.operation,command.data,command.requestId);assert.equal(value.state,'accepted');return value.result;},...options});
  return {store,reads,commands};
 }
+
+test('stocktake uses the latest arrival only when arrivals after an actual zero account for the balance',()=>{
+ const countedAt='2026-11-04T07:16:00Z', arrivedAt='2026-12-18T03:31:00Z';
+ const item={id:'bar',stock:82,unit:'條',lastCountAt:countedAt,lastArrivalAt:arrivedAt};
+ const count={supplyId:'bar',type:'count',quantity:0,createdAt:countedAt};
+ const latest={supplyId:'bar',type:'restock',quantity:82,createdAt:arrivedAt};
+ const lookup=(record,events)=>arrivalsSinceZeroStocktake([record],events,'supplyId').get('bar');
+ assert.deepEqual(lookup(item,[latest,count]),{latest,batches:1});
+ const earlier={...latest,quantity:10,createdAt:countedAt};
+ assert.deepEqual(lookup({...item,stock:92},[latest,count,earlier]),{latest,batches:2});
+ assert.deepEqual(lookup(item,[earlier,count,latest,{...earlier,accepted:false}]),{latest,batches:1});
+ assert.equal(lookup(item,[{...count,quantity:3},latest]),undefined);
+ assert.equal(lookup(item,[latest]),undefined);
+ assert.equal(lookup({...item,stock:83},[count,latest]),undefined);
+ assert.equal(lookup({...item,lastCountAt:arrivedAt},[count,latest,{...count,quantity:82,createdAt:arrivedAt}]),undefined);
+});
 
 test('committed multi-item drink counts update confirmed numbers/history without blocking on a second warehouse read',async()=>{
  const b=websiteBackend();b.send('restock-preference',{kind:'drink',itemId:'milk',mode:'consider',expectedMode:'normal'});

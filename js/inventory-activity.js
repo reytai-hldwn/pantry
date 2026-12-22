@@ -27,6 +27,38 @@ export function recordedBalances(items,events,idField) {
   });
 }
 
+/** Find inventories made entirely from arrivals since the last verified zero. */
+export function arrivalsSinceZeroStocktake(items, events, idField) {
+  const candidates = new Map();
+  for (const item of items) {
+    const countedAt = Date.parse(item.lastCountAt);
+    if (item.stock > 0 && countedAt <= Date.parse(item.lastArrivalAt)) {
+      candidates.set(item.id, { item, countedAt, rows: [] });
+    }
+  }
+  const result = new Map();
+  if (!candidates.size) return result;
+  for (const event of events) {
+    const candidate = candidates.get(event[idField]);
+    if (!candidate || event.accepted === false || (event.unit && event.unit !== candidate.item.unit) ||
+        (event.type !== 'count' && event.type !== 'restock')) continue;
+    const time = Date.parse(event.createdAt);
+    if (time >= candidate.countedAt) candidate.rows.push({ event, time });
+  }
+  for (const [id, { item, countedAt, rows }] of candidates) {
+    rows.sort((a, b) => a.time - b.time);
+    let lastCount = rows.length - 1;
+    while (lastCount >= 0 && rows[lastCount].event.type !== 'count') lastCount--;
+    const count = rows[lastCount];
+    if (count?.time !== countedAt || count.event.quantity !== 0) continue;
+    const arrivals = rows.slice(lastCount + 1);
+    if (arrivals.length && arrivals.reduce((total, row) => total + row.event.quantity, 0) === item.stock) {
+      result.set(id, { latest: arrivals.at(-1).event, batches: arrivals.length });
+    }
+  }
+  return result;
+}
+
 /** Estimate consumption only between real counts, including intervening arrivals. */
 export function snackFlavorStatistics(supplies,events) {
   return supplies.filter(item=>item.kind==='snack').map(item=>{
