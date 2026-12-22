@@ -1318,7 +1318,7 @@ async function loadAdminSummary({force=false}={}){
   finally{adminSummaryLoading=false;}
 }
 function renderAdmin(){
-  main.innerHTML=heading('PANTRY MANAGEMENT','今天的補給紀錄','先看看最近到貨與各類盤點。入庫、盤點及庫存管理可由功能列進入。')+`<p id="admin-data-status" class="subtle" role="status">正在讀取最新資料…</p>${adminDisclosure('admin-restock','準備補貨','查看已勾選的品項與補貨類別')}${adminDisclosure('admin-low-stock','庫存量少','一般飲料低於 6、指定飲料低於 12，以品項庫存單位計算 · 零食、冰品與泡麵餘量少且已勾補貨 · 碳粉用完')}<div id="admin-activity" class="admin-activity"><p class="subtle">正在整理近期紀錄…</p></div>`;
+  main.innerHTML=heading('PANTRY MANAGEMENT','今天的補給紀錄','先看看最近到貨與各類盤點。入庫、盤點及庫存管理可由功能列進入。')+`<p id="admin-data-status" class="subtle" role="status">正在讀取最新資料…</p>${adminDisclosure('admin-restock','準備補貨','查看已勾選的品項與補貨類別')}${adminDisclosure('admin-low-stock','庫存量少','查看目前庫存量少的品項')}<div id="admin-activity" class="admin-activity"><p class="subtle">正在整理近期紀錄…</p></div>`;
   loadAdminSummary();
 }
 
