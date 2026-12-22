@@ -136,6 +136,7 @@ function normalizeGoogleWish(row) {
 
 /** Select display fields, including observed stock only for the warehouse view. */
 export function normalizeGooglePublicData(payload, { warehouse = false } = {}) {
+  const firebase = payload?.provider === 'firebase';
   if (!payload || payload.error || payload.ok === false ||
       !(payload.provider === 'google' || payload.ok === true) ||
       !Array.isArray(payload.drinks) || !Array.isArray(payload.wishes) ||
@@ -204,7 +205,7 @@ export function normalizeGooglePublicData(payload, { warehouse = false } = {}) {
   })() : [];
   const forms = payload.formUrls || payload.forms || {};
   const formUrls = {
-    wish: googleLink(forms.wish, 'form'),
+    wish: googleLink(forms.wish, 'form', !firebase),
     stocktake: googleLink(forms.stocktake, 'form', false),
     arrival: googleLink(forms.arrival, 'form', false),
     vote: googleLink(forms.vote, 'form', false),
@@ -212,10 +213,11 @@ export function normalizeGooglePublicData(payload, { warehouse = false } = {}) {
   };
   const voteForm = googleVoteForm(payload.voteForm);
   const wishForm = googleWishForm(payload.wishForm);
-  const adminUrl = googleLink(payload.adminUrl || payload.warehouseUrl, 'sheet');
+  const adminUrl = googleLink(payload.adminUrl || payload.warehouseUrl, 'sheet', !firebase);
   const updatedAt = typeof payload.updatedAt === 'string' && Number.isFinite(Date.parse(payload.updatedAt)) ? payload.updatedAt : null;
   return {
     data: { drinks, events, wishes, lastInventoryAt: warehouse ? googleDateField(payload.lastInventoryAt, '最近完整盤點', true) : null },
+    provider: firebase ? 'firebase' : 'google',
     coffeeEntryVersion: warehouse && [1,2].includes(payload.coffeeEntry?.version) ? payload.coffeeEntry.version : 0,
     coffeeReceipts: warehouse && [1,2].includes(payload.coffeeEntry?.version) ? normalizeCoffeeReceipts(payload.coffeeReceipts) : [],
     formUrls,
@@ -461,7 +463,7 @@ export class GoogleInventoryStore {
     // Reuse already validated display fields when returning from administration.
     // Quantities and histories stay out of public views and persistent storage.
     // A recent warehouse snapshot is kept only in this tab’s private memory.
-    const result = normalizeGooglePublicData({ok:true,drinks:this.data.drinks,wishes:this.data.wishes,
+    const result = normalizeGooglePublicData({ok:true,provider:this.dataProvider,drinks:this.data.drinks,wishes:this.data.wishes,
       formUrls:this.formUrls,voteForm:this.voteForm,wishForm:this.wishForm,adminUrl:this.adminUrl,
       updatedAt:this.updatedAt,snapshotAt:this.snapshotAt,
       websiteEntry:{version:this.websiteEntryVersion,popularityVersion:this.popularityVersion,archiveWishVersion:this.archiveWishVersion,wishPurchaseVersion:this.wishPurchaseVersion,gachaVersion:this.gachaVersion,fastReceiptVersion:this.fastReceiptVersion,restockAuthVersion:this.restockAuthVersion}});
@@ -508,7 +510,7 @@ export class GoogleInventoryStore {
     this.revalidateOnStart = false;
     if (!warehouse) {
       try {
-        const payload = { ok: true, provider: 'google', drinks: result.data.drinks, wishes: result.data.wishes,
+        const payload = { ok: true, provider: result.provider, drinks: result.data.drinks, wishes: result.data.wishes,
           formUrls: result.formUrls, voteForm: result.voteForm, wishForm: result.wishForm,
           adminUrl: result.adminUrl, updatedAt: result.updatedAt, snapshotAt: result.snapshotAt, websiteEntry: { version: result.websiteEntryVersion, popularityVersion: result.popularityVersion, archiveWishVersion:result.archiveWishVersion,wishPurchaseVersion:result.wishPurchaseVersion,gachaVersion:result.gachaVersion,fastReceiptVersion:result.fastReceiptVersion,restockAuthVersion:result.restockAuthVersion } };
         const saved = JSON.stringify({ version: 1, savedAt: this.now(), payload });
@@ -529,6 +531,7 @@ export class GoogleInventoryStore {
     }
     if(observationsChanged||(this.googleViewLoaded&&this.updatedAt!==result.updatedAt))this.invalidatePopularity();
     this.googleViewLoaded = true;
+    this.dataProvider = result.provider;
     this.data = result.data;
     this.formUrls = result.formUrls;
     this.forms = this.formUrls;
@@ -929,7 +932,7 @@ export class GoogleInventoryStore {
         if(patch.items.some(item=>!prior.some(old=>old.id===item.id&&(!drink?old.kind===item.kind:true))))return false;
         let items,events;
         if(drink){
-          const value=normalizeGooglePublicData({ok:true,drinks:patch.items,events:patch.events,wishes:[],formUrls:this.formUrls,voteForm:this.voteForm,wishForm:this.wishForm,adminUrl:this.adminUrl,lastInventoryAt:patch.lastInventoryAt},{warehouse:true});
+          const value=normalizeGooglePublicData({ok:true,provider:this.dataProvider,drinks:patch.items,events:patch.events,wishes:[],formUrls:this.formUrls,voteForm:this.voteForm,wishForm:this.wishForm,adminUrl:this.adminUrl,lastInventoryAt:patch.lastInventoryAt},{warehouse:true});
           items=value.data.drinks;events=value.data.events;
         }else{
           const value=normalizeSupplyWarehouse({supplyEntry:{version:1,snackVersion:1,snackPolicyVersion:2,frozenVersion:1},supplies:patch.items,supplyEvents:patch.events});

@@ -175,7 +175,8 @@ function updateChrome() {
     if (active) element.setAttribute('aria-current', 'page');
     else element.removeAttribute('aria-current');
   });
-  $('#connection-status').textContent = store.revalidateOnStart ? `上次讀取的資料${refreshing ? ' · 更新中…' : ''}` : `${store.mode === 'demo' ? '本機示範' : store.mode === 'google' ? 'Google 共用資料' : '共用資料'} · ${inAdmin ? '管理後台' : '前台瀏覽'}`;
+  const source = store.dataProvider === 'firebase' ? 'Firebase 共用資料' : store.mode === 'google' ? 'Google 共用資料' : store.mode === 'demo' ? '本機示範' : '共用資料';
+  $('#connection-status').textContent = store.revalidateOnStart ? `上次讀取的資料${refreshing ? ' · 更新中…' : ''}` : `${source} · ${inAdmin ? '管理後台' : '前台瀏覽'}`;
   $('#connection-status').hidden = view === 'snack-drawer';
   $('#refresh-button').hidden = view === 'snack-drawer';
   $('#auth-button').textContent = inAdmin ? '返回前台' : '管理後台';
@@ -749,7 +750,7 @@ function renderGoogleEntry(tabs = '') {
 
 function googleWriteToast(message) {
   toast(store.mode === 'google' && store.lastWriteNeedsRefresh
-    ? '資料已存入共用試算表；畫面更新稍有延遲，請稍後重新整理。'
+    ? '資料已儲存，畫面更新稍有延遲，請稍後重新整理。'
     : message);
 }
 
@@ -2184,7 +2185,7 @@ async function withBusy(task, element) {
     saveStatus = document.createElement('p');
     saveStatus.className = 'form-save-status';
     saveStatus.setAttribute('role', 'status');
-    saveStatus.textContent = '正在儲存至共用試算表，請稍候…';
+    saveStatus.textContent = '正在儲存共用資料，請稍候…';
     element.appendChild(saveStatus);
   }
   buttons.forEach((item) => { item.disabled = true; });
