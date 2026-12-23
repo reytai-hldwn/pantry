@@ -13,6 +13,7 @@ on:
       - 'theme.js'
       - 'js/**'
       - 'assets/**'
+      - 'portfolio/**'
       - 'scripts/build-site.mjs'
       - 'tests/**'
       - 'package.json'
@@ -51,6 +52,7 @@ jobs:
         env:
           DATA_PROVIDER: google
           GOOGLE_SCRIPT_URL: ${{ vars.GOOGLE_SCRIPT_URL }}
+          PANTRY_SHOWCASE: '1'
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
       - name: Upload production files

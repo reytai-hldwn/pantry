@@ -9,8 +9,10 @@ import { RESTOCK_MODES, hasRecordedStock, isLowStockItem, restockPreferenceMode 
 import { validRestockCategoryChange } from './restock-categories.js';
 import { fulfilZeroRestocks } from './empty-stock.js';
 import { WISH_PRODUCT_KINDS, archivedFoodWishId, wishVoterName, wishWarehouseProducts } from './wish-support.js';
+import { createPortfolioData } from './portfolio-data.js';
 
 const DATA_KEY = 'office-pantry-demo-v1';
+const SHOWCASE_DATA_KEY = 'pantry-portfolio-demo-v1';
 const SESSION_KEY = 'office-pantry-session-v1';
 const INV_LOCAL_WISH_VOTER_KEY = 'holdwin-wish-voter-v1';
 const QUICK_DRINK_PACKAGING = ['窄瓶鋁箔包', '鋁箔包', '鐵罐', '小型鐵罐', '長鐵罐', '寶特瓶', '大瓶裝', '其他'];
@@ -37,6 +39,8 @@ export class InventoryStore {
     this.url = (config.supabaseUrl || '').trim().replace(/\/$/, '');
     this.key = (config.supabaseAnonKey || '').trim();
     this.mode = this.url || this.key ? 'shared' : 'demo';
+    this.showcase = this.mode === 'demo' && config.showcase === true;
+    this.dataKey = this.showcase ? SHOWCASE_DATA_KEY : DATA_KEY;
     this.initialStocktake = this.mode === 'demo' ? config.initialStocktake : null;
     this.data = blankData();
     this.revision = 0;
@@ -105,8 +109,9 @@ export class InventoryStore {
 
   async init() {
     if (this.mode === 'demo') {
-      if (!localStorage.getItem(DATA_KEY)) {
-        localStorage.setItem(DATA_KEY, JSON.stringify({ data: prepareSupplyCatalog(createCompanyData()), revision: 0, updatedAt: new Date().toISOString() }));
+      if (!localStorage.getItem(this.dataKey)) {
+        const seed = this.showcase ? createPortfolioData() : createCompanyData();
+        localStorage.setItem(this.dataKey, JSON.stringify({ data: prepareSupplyCatalog(seed), revision: 0, updatedAt: new Date().toISOString() }));
       }
     } else {
       if (!this.key || !this.url || !/^https:\/\/[^/]+$/.test(this.url)) {
@@ -199,13 +204,13 @@ export class InventoryStore {
     let result;
     if (this.mode === 'demo') {
       try {
-        const local = JSON.parse(localStorage.getItem(DATA_KEY));
+        const local = JSON.parse(localStorage.getItem(this.dataKey));
         const prepared = prepareSupplyCatalog(applyInitialStocktake(prepareCompanyCatalog(local?.data), this.initialStocktake));
         if (prepared !== local?.data) {
           local.data = prepared;
           local.revision += 1;
           local.updatedAt = new Date().toISOString();
-          localStorage.setItem(DATA_KEY, JSON.stringify(local));
+          localStorage.setItem(this.dataKey, JSON.stringify(local));
         }
         result = { ...local, payload: local?.data };
       } catch { throw new Error('此裝置的示範資料無法讀取。請先保留瀏覽器資料，再檢查儲存空間。'); }
@@ -250,12 +255,12 @@ export class InventoryStore {
   }
 
   saveLocal(data) {
-    const previous = JSON.parse(localStorage.getItem(DATA_KEY));
+    const previous = JSON.parse(localStorage.getItem(this.dataKey));
     if (previous?.revision !== this.revision) {
       throw new Error('另一個分頁已更新示範資料。請先記下輸入，再重新整理。');
     }
     const saved = { payload: data, revision: this.revision + 1, updated_at: new Date().toISOString() };
-    localStorage.setItem(DATA_KEY, JSON.stringify({ data, revision: saved.revision, updatedAt: saved.updated_at }));
+    localStorage.setItem(this.dataKey, JSON.stringify({ data, revision: saved.revision, updatedAt: saved.updated_at }));
     return saved;
   }
 

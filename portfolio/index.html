@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f2e9">
+  <meta name="description" content="把辦公室補給查詢、許願、入庫與盤點串成一套可操作的茶水間系統。">
+  <meta property="og:title" content="茶水間補給站 · 互動作品">
+  <meta property="og:description" content="打開冰箱、替想吃的東西投票，再走進後台試一次盤點。免登入，使用示範資料。">
+  <meta property="og:image" content="https://reytai-hldwn.github.io/pantry/assets/pantry-office-wide.webp">
+  <title>茶水間補給站 · 互動作品</title>
+  <link rel="stylesheet" href="./showcase.css">
+</head>
+<body>
+  <header class="top frame">
+    <a class="wordmark" href="./">茶水間補給站</a>
+    <nav aria-label="作品導覽">
+      <a href="#explore">試玩路線</a>
+      <a href="#project">專案做法</a>
+    </nav>
+  </header>
+  <main>
+    <section class="hero frame" aria-labelledby="title">
+      <div class="hero-copy">
+        <p class="kicker">辦公室內部工具</p>
+        <h1 id="title">茶水間<br>補給站<span>.</span></h1>
+        <p class="lede">同事打開冰箱就知道有什麼。採買人員從盤點、到貨和同事的許願，決定下一次要補什麼。</p>
+        <a class="primary" href="../pantry-demo.html#overview">開啟互動 Demo <span aria-hidden="true">↗</span></a>
+        <p class="privacy">免登入。使用虛構庫存、異動紀錄與票數，可隨時重置。</p>
+      </div>
+      <figure class="hero-scene">
+        <img src="../assets/pantry-office-wide.webp" alt="茶水間場景中的飲料冰箱、櫥櫃與共用長桌" width="1672" height="941" fetchpriority="high">
+      </figure>
+    </section>
+
+    <section class="explore frame" id="explore" aria-labelledby="explore-title">
+      <h2 id="explore-title">兩分鐘試玩</h2>
+      <div class="paths">
+        <article>
+          <h3>找得到補給</h3>
+          <p>打開冰箱或抽屜，依分類找商品。點商品可以看營養資訊，歷史品項也可以登記想回購。</p>
+          <div class="route-links"><a href="../pantry-demo.html#overview">打開冰箱 ↗</a><a href="../pantry-demo.html#snack-drawer">拉開抽屜 ↗</a></div>
+        </article>
+        <article>
+          <h3>讓同事參與採買</h3>
+          <p>替「海鹽燕麥餅乾」投一票，看它往前排。已有到貨的願望會帶著商品圖出現在上方。</p>
+          <div class="route-links"><a href="../pantry-demo.html#wishes">到許願池投票 ↗</a></div>
+        </article>
+        <article>
+          <h3>從盤點到補貨</h3>
+          <p>在快速盤點搜尋「日月潭紅茶」，輸入新的剩餘數量，再到後台查看庫存摘要和採買清單。</p>
+          <div class="route-links"><a href="../pantry-demo.html#count">試做一次盤點 ↗</a><a href="../pantry-demo.html#admin">看管理後台 ↗</a></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="project" id="project" aria-labelledby="project-title">
+      <div class="frame project-grid">
+        <div>
+          <h2 id="project-title">專案做法</h2>
+          <p>從日常盤點和採買回饋拆解需求，把補給查詢、票選和人工補貨決策接在一起。正式版以 Firebase Firestore 儲存資料，透過 Apps Script API 提供跨裝置的共用庫存。</p>
+          <p>示範版沿用前台與管理流程，編輯結果只保存在目前瀏覽器。</p>
+        </div>
+        <div class="details">
+          <div><h3>讓排行榜反映有貨時的需求</h3><p>以滾動 90 天的庫存紀錄為範圍，依確認有貨的工作日換算消耗速率。</p><a href="../pantry-demo.html#consumption">查看消耗排行 ↗</a></div>
+          <div><h3>驗證更快的入庫回饋</h3><p>寫入優化版本收到 Firestore 確認後先更新畫面，完整倉庫資料再於背景同步。214 個示範品項的模擬測試中，入庫至完整更新約從 0.74 秒縮短至 0.50 秒。</p></div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer class="footer frame"><span>茶水間補給站</span><a href="../pantry-demo.html#overview">開啟互動 Demo ↗</a></footer>
+</body>
+</html>

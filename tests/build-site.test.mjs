@@ -78,6 +78,27 @@ test('missing production configuration fails without publishing the source demo 
   assert.equal((await readdir(root)).some((name) => name.startsWith('.dist-build-')), false);
 });
 
+test('the portfolio app opts in with its own offline configuration and leaves the shared entry on the real backend', async (t) => {
+  const root = await fixture(t);
+  const endpoint = 'https://script.google.com/macros/s/company-pantry/exec';
+  const env = { DATA_PROVIDER: 'google', GOOGLE_SCRIPT_URL: endpoint, PANTRY_SHOWCASE: '1' };
+  await mkdir(join(root, 'portfolio'));
+  await writeFile(join(root, 'portfolio/index.html'), '<head></head><a href="../pantry-demo.html">Demo</a>');
+  await writeFile(join(root, 'portfolio/showcase.css'), 'body { color: brown; }');
+  await writeFile(join(root, 'portfolio/config.js'), 'window.DRINKS_CONFIG = { provider: "demo", showcase: true };');
+  await writeFile(join(root, 'index.html'), '<head><link rel="preconnect" href="https://script.google.com"><script src="./config.js"></script><script type="module" src="./js/early-inventory.js"></script><script type="module" src="./js/app.js"></script></head>');
+  const { output } = await buildSite({ root, env });
+  const built = async name => readFile(join(output, name), 'utf8');
+  const demo = await built('pantry-demo.html');
+  assert.match(demo, /connect-src 'none'/);
+  assert.match(demo, /src="\.\/demo\/config\.js\?v=/);
+  assert.doesNotMatch(demo, /early-inventory|preconnect/);
+  assert.match(await built('index.html'), /src="\.\/config\.js\?v=/);
+  assert.ok((await built('config.js')).includes(endpoint));
+  assert.doesNotMatch(await built('demo/config.js'), /company-pantry|googleScriptUrl|firestoreProjectId/);
+  assert.match(await built('demo/index.html'), /pantry-demo\.html/);
+});
+
 test('privileged, user-session and malformed keys are rejected without exposing their values', () => {
   for (const key of ['sb_secret_do_not_publish', jwt('service_role'), jwt('authenticated'), 'bad.bad.bad', 'a key with spaces']) {
     assert.throws(() => sharedConfig({ ...publicEnv, SUPABASE_ANON_KEY: key }), (error) => {

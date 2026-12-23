@@ -23,6 +23,7 @@ import { renderSnackDrawerRoom } from './snack-room.js';
 import { findFrozenProduct, renderFrozenProductDetails, renderFrozenProductPhoto, renderFrozenShelf } from './frozen-shelf.js';
 
 const store = window.DRINKS_CONFIG?.provider === 'google' ? new GoogleInventoryStore(window.DRINKS_CONFIG) : new InventoryStore(window.DRINKS_CONFIG);
+const siteTitle = store.showcase ? '茶水間補給站' : '宏穩茶水間';
 const firestoreShelfReader = store.mode === 'google' && window.DRINKS_CONFIG?.firestoreProjectId
   ? createPublicFirestoreShelfReader(window.DRINKS_CONFIG.firestoreProjectId) : null;
 const fetchFirestorePreview = (viewName) => firestoreShelfReader?.(viewName).catch(() => null);
@@ -163,7 +164,7 @@ function celebrateWish() {
 
 function updateChrome() {
   $('#breadcrumb-current').textContent = viewNames[view];
-  document.title = `${viewNames[view]} · 宏穩茶水間`;
+  document.title = `${viewNames[view]} · ${siteTitle}`;
   const inAdmin = adminViews.has(view) && (store.canManage || store.canEdit);
   document.body.dataset.area = inAdmin ? 'admin' : 'front';
   document.body.dataset.view = view;
@@ -183,7 +184,8 @@ function updateChrome() {
   $('#logout-button').hidden = !store.user;
   const banner = $('#mode-banner');
   banner.hidden = store.mode !== 'demo';
-  if (store.mode === 'demo') banner.innerHTML = inAdmin
+  if (store.showcase) banner.innerHTML = '<strong>作品集 Demo</strong>　可使用暱稱試操作，變更只儲存在此瀏覽器。 <a class="text-link" href="./demo/">作品介紹</a> · <button class="cell-action" type="button" data-action="reset-showcase">重置示範</button>';
+  else if (store.mode === 'demo') banner.innerHTML = inAdmin
     ? '<strong>本機管理示範</strong>　免登入；盤點及入庫請填登記人。資料只存在此瀏覽器。'
     : '<strong>本機示範</strong>　目前是本機示範；飲料依公司清單建立，實際數量待盤點，不會跨裝置同步。';
 }
@@ -783,7 +785,7 @@ async function copyLowStock() {
   const drinks = sortedStock(store.data.drinks.filter((drink) => (filter==='archived'?drink.active===false:drink.active!==false) && needsRestock(drink) && (filter==='archived'||matchesInventoryStockFilter(drink,filter)) && (!category || drink.category === category) && (!query || drink.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()))));
   if (!drinks.length) { toast('目前沒有需要列入補貨清單的品項。'); return; }
   const message = [
-    '宏穩茶水間｜補貨參考清單',
+    `${siteTitle}｜補貨參考清單`,
     `整理日期：${formatDate(new Date().toISOString(), true)}`,
     '以下依最近盤點與後續入庫紀錄，採購前請先確認現場數量。',
     '',
@@ -1982,6 +1984,13 @@ async function submitForm(form) {
 }
 
 async function runAction(action, id, trigger) {
+  if (action === 'reset-showcase' && store.showcase) {
+    if (!window.confirm('重置本瀏覽器的示範資料？')) return;
+    localStorage.removeItem(store.dataKey);
+    localStorage.removeItem(gachaStorageKey);
+    location.reload();
+    return;
+  }
   if(action==='gacha-draw'){if(view==='gacha')await startGacha();return;}
   if(action==='gacha-replay'){if(view==='gacha')await startGacha(true);return;}
   if(action==='gacha-retry'){if(view==='gacha')await loadGachaPair();return;}
@@ -2178,7 +2187,7 @@ function exportCSV(historyExport = false) {
   const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = `宏穩茶水間-${store.mode === 'demo' ? '示範-' : ''}${historyExport ? '異動紀錄' : '庫存'}-${new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' })}.csv`;
+  link.download = `${siteTitle}-${store.mode === 'demo' ? '示範-' : ''}${historyExport ? '異動紀錄' : '庫存'}-${new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' })}.csv`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

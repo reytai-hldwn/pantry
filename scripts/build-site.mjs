@@ -11,6 +11,19 @@ const pages = ['index.html', 'styles.css', 'themes.css', 'fridge.css', 'pantry.c
 const assetTypes = new Set(['.png', '.svg', '.webp', '.avif', '.jpg', '.jpeg', '.gif', '.ico', '.woff', '.woff2']);
 const excludedDirectories = new Set(['tests', '__tests__', 'snapshots', '__snapshots__', 'docs', 'node_modules']);
 
+function showcaseEntry(source) {
+  const policy = "default-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:";
+  return source
+    .replace('<head>', `<head>\n  <meta http-equiv="Content-Security-Policy" content="${policy}">`)
+    .replace(/\s*<link rel="preconnect"[^>]*>/g, '')
+    .replace(/\s*<link rel="icon"[^>]*>/g, '')
+    .replace(/\s*<script[^>]*src="\.\/js\/early-inventory\.js"[^>]*><\/script>/, '')
+    .replace('src="./config.js"', 'src="./demo/config.js"')
+    .replace('公司的小小茶水間：定期盤點、補貨管理與飲料、零食採買許願清單。', '互動作品集示範，包含許願、盤點、入庫與補貨。')
+    .replace(/<img class="brand-mark"[^>]*>/, '<span class="brand-mark" aria-hidden="true">🧃</span>')
+    .replaceAll('宏穩茶水間', '茶水間補給站').replaceAll('HOLDWIN PANTRY', 'OFFICE PANTRY').replaceAll('HOLDWIN CAPITAL', 'PORTFOLIO DEMO');
+}
+
 export function sharedConfig(env = process.env) {
   if (env.DATA_PROVIDER === 'google' || env.GOOGLE_SCRIPT_URL || (!env.SUPABASE_URL && !env.SUPABASE_ANON_KEY && !env.SUPABASE_PUBLISHABLE_KEY)) {
     if (!env.GOOGLE_SCRIPT_URL?.trim()) throw new Error('GOOGLE_SCRIPT_URL is required for the shared Google Forms/Sheets site.');
@@ -93,6 +106,15 @@ export async function buildSite({ root = projectRoot, env = process.env } = {}) 
     for (const name of pages) await copyStatic(join(root, name), join(staging, name));
     await copyDirectory('js');
     await copyDirectory('assets');
+    if (env.PANTRY_SHOWCASE === '1') {
+      for (const name of ['index.html', 'showcase.css', 'config.js']) {
+        await copyStatic(join(root, 'portfolio', name), join(staging, 'demo', name));
+      }
+      const source = await readFile(join(staging, 'index.html'), 'utf8');
+      await writeFile(join(staging, 'pantry-demo.html'), showcaseEntry(source));
+      runtimeFiles.push('pantry-demo.html');
+      copied += 1;
+    }
     const entry = 'js/pantry-app.js';
     const bundle = await build({ absWorkingDir: root, entryPoints: { 'pantry-app': 'js/app.js' }, outdir: 'js', chunkNames: 'chunks/[name]-[hash]',
       bundle: true, splitting: true, format: 'esm', target: 'es2022', charset: 'utf8', minify: true, metafile: true, write: false, logLevel: 'silent' });
@@ -119,7 +141,7 @@ export async function buildSite({ root = projectRoot, env = process.env } = {}) 
     for (const [name, source] of sourceFiles) {
       let versioned = source;
       if (extname(name) === '.html') {
-        const bundledHtml = name === 'index.html' ? source.replace(/\s*<link rel="modulepreload"[^>]*>/g, '')
+        const bundledHtml = ['index.html', 'pantry-demo.html'].includes(name) ? source.replace(/\s*<link rel="modulepreload"[^>]*>/g, '')
           .replace('src="./js/app.js"', `src="./${entry}"`)
           .replace('</head>', startupChunks.map(item => `  <link rel="modulepreload" href="./${item.path}">\n`).join('') + '</head>') : source;
         versioned = bundledHtml.replace(/\b(src|href)=(["'])(\.\/[^"'?#]+\.(?:css|js|woff2?))\2/g,
